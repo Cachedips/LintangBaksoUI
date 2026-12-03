@@ -1,7 +1,14 @@
 
 import type { Metadata } from "next";
+import { Nunito } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
+
+const nunito = Nunito({
+  subsets: ["latin"],
+  variable: "--font-nunito",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Bakso Lintang",
@@ -15,7 +22,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body>
+      <body className={nunito.className}>
         <TooltipProvider>
           {children}
         </TooltipProvider>

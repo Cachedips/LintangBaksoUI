@@ -1,0 +1,2 @@
+// Tampilan error API
+export {};

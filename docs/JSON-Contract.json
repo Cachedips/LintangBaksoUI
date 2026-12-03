@@ -1,0 +1,560 @@
+{
+  "apiContract": {
+    "title": "Bakso Lintang – Smart Purchasing & Business Intelligence API",
+    "version": "1.1.0",
+    "date": "2026-11-25",
+    "baseUrl": "/api",
+    "platform": "Next.js App Router, TypeScript, Supabase PostgreSQL",
+    "roles": {
+      "owner": [
+        "dashboard",
+        "sales",
+        "sales_upload",
+        "inventory",
+        "forecasting",
+        "trends",
+        "shopping"
+      ],
+      "kitchen_staff": [
+        "inventory",
+        "shopping"
+      ],
+      "cron_scheduler": [
+        "daily_processing"
+      ]
+    },
+    "standardEnvelopes": {
+      "success": {
+        "success": true,
+        "message": "string",
+        "data": "object | array | null",
+        "meta": {
+          "timestamp": "ISO-8601 string",
+          "isFallback": "boolean (optional)",
+          "fallbackReason": "string (optional)"
+        }
+      },
+      "error": {
+        "success": false,
+        "error": {
+          "code": "string (UNAUTHORIZED | FORBIDDEN | NOT_FOUND | CONFLICT | VALIDATION_ERROR | INTERNAL_ERROR)",
+          "message": "string",
+          "details": "array | object (optional)"
+        },
+        "meta": {
+          "timestamp": "ISO-8601 string"
+        }
+      }
+    },
+    "endpoints": [
+      {
+        "id": "auth_login",
+        "method": "POST",
+        "path": "/api/auth/login",
+        "fileLocation": "app/api/auth/login/route.ts",
+        "access": ["public"],
+        "tables": ["profiles"],
+        "request": {
+          "contentType": "application/json",
+          "body": {
+            "email": "owner@baksolintang.com",
+            "password": "password123"
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Login berhasil",
+            "data": {
+              "user": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "name": "Owner Bakso Lintang",
+                "email": "owner@baksolintang.com",
+                "phone": "081234567890",
+                "avatarUrl": null,
+                "role": "owner",
+                "createdAt": "2026-11-01T08:00:00.000Z"
+              }
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          },
+          "401": {
+            "success": false,
+            "error": {
+              "code": "UNAUTHORIZED",
+              "message": "Email atau password salah"
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "auth_logout",
+        "method": "POST",
+        "path": "/api/auth/logout",
+        "fileLocation": "app/api/auth/logout/route.ts",
+        "access": ["owner", "kitchen_staff"],
+        "tables": [],
+        "request": {
+          "contentType": "application/json",
+          "body": null
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Logout berhasil",
+            "data": null,
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "sales_list",
+        "method": "GET",
+        "path": "/api/sales",
+        "fileLocation": "app/api/sales/route.ts",
+        "access": ["owner"],
+        "tables": ["daily_sales", "menus"],
+        "request": {
+          "query": {
+            "startDate": "2026-11-01 (optional)",
+            "endDate": "2026-11-25 (optional)",
+            "category": "bakso (optional)",
+            "page": 1,
+            "limit": 20
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Data penjualan berhasil diambil",
+            "data": {
+              "summary": {
+                "totalRevenue": 2850000,
+                "totalPortions": 178
+              },
+              "sales": [
+                {
+                  "id": "550e8400-e29b-41d4-a716-446655440001",
+                  "date": "2026-11-24",
+                  "menuId": "550e8400-e29b-41d4-a716-446655440002",
+                  "menuName": "Bakso Urat Istimewa",
+                  "category": "bakso",
+                  "quantity": 65,
+                  "revenue": 1300000
+                }
+              ]
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "sales_upload",
+        "method": "POST",
+        "path": "/api/sales/upload",
+        "fileLocation": "app/api/sales/upload/route.ts",
+        "access": ["owner"],
+        "tables": ["upload_batches", "daily_sales", "menus", "profiles"],
+        "request": {
+          "contentType": "multipart/form-data",
+          "formData": {
+            "file": "File (CSV | XLSX, max 5MB)",
+            "reportDate": "2026-11-24"
+          }
+        },
+        "responses": {
+          "201": {
+            "success": true,
+            "message": "Laporan APOS berhasil diproses",
+            "data": {
+              "batchId": "550e8400-e29b-41d4-a716-446655440003",
+              "fileName": "laporan_apos.csv",
+              "format": "csv",
+              "totalRows": 42,
+              "errorRows": 0,
+              "processedRows": 42,
+              "uploadedAt": "2026-11-25T10:00:00.000Z",
+              "uploadedBy": "550e8400-e29b-41d4-a716-446655440000"
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          },
+          "409": {
+            "success": false,
+            "error": {
+              "code": "CONFLICT",
+              "message": "File laporan APOS ini sudah pernah diunggah sebelumnya (duplikat file_hash)"
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          },
+          "422": {
+            "success": false,
+            "error": {
+              "code": "VALIDATION_ERROR",
+              "message": "Format file CSV/XLSX rusak atau nama menu tidak ditemukan di master"
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "inventory_list",
+        "method": "GET",
+        "path": "/api/inventory",
+        "fileLocation": "app/api/inventory/route.ts",
+        "access": ["owner", "kitchen_staff"],
+        "tables": ["ingredients", "daily_inventory_inputs"],
+        "request": {
+          "query": {
+            "category": "daging (optional)",
+            "status": "aman | menipis | habis (optional)"
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Data inventory berhasil diambil",
+            "data": [
+              {
+                "id": "550e8400-e29b-41d4-a716-446655440004",
+                "name": "Daging Sapi Segar",
+                "category": "daging",
+                "currentStock": 3500,
+                "minimumStock": 5000,
+                "unitStock": "gram",
+                "unitPurchase": "kg",
+                "conversionFactor": 1000,
+                "costPerUnitPurchase": 135000,
+                "status": "menipis",
+                "lastUpdated": "2026-11-24T22:00:00.000Z"
+              }
+            ],
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z",
+              "isFallback": false
+            }
+          }
+        }
+      },
+      {
+        "id": "inventory_input",
+        "method": "POST",
+        "path": "/api/inventory",
+        "fileLocation": "app/api/inventory/route.ts",
+        "access": ["owner", "kitchen_staff"],
+        "tables": ["daily_inventory_inputs", "ingredients", "profiles"],
+        "request": {
+          "contentType": "application/json",
+          "body": {
+            "date": "2026-11-24",
+            "items": [
+              {
+                "ingredientId": "550e8400-e29b-41d4-a716-446655440004",
+                "physicalStock": 3500,
+                "notes": "Sisa stok daging di freezer"
+              }
+            ]
+          }
+        },
+        "responses": {
+          "201": {
+            "success": true,
+            "message": "Input stok berhasil disimpan",
+            "data": {
+              "recordedDate": "2026-11-24",
+              "totalItemsUpdated": 1
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "forecasting_get",
+        "method": "GET",
+        "path": "/api/forecasting",
+        "fileLocation": "app/api/forecasting/route.ts",
+        "access": ["owner"],
+        "tables": ["forecast_runs", "menu_forecasts", "menus"],
+        "request": {
+          "query": {
+            "days": 7
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Data forecasting berhasil diambil",
+            "data": {
+              "generatedAt": "2026-11-24T22:30:00.000Z",
+              "modelUsed": "Prophet",
+              "periodDays": 7,
+              "forecasts": [
+                {
+                  "date": "2026-11-25",
+                  "items": [
+                    {
+                      "menuId": "550e8400-e29b-41d4-a716-446655440002",
+                      "menuName": "Bakso Urat Istimewa",
+                      "predictedQuantity": 70,
+                      "lowerBound": 64,
+                      "upperBound": 76,
+                      "estimatedRevenue": 1400000
+                    }
+                  ]
+                }
+              ]
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z",
+              "isFallback": false
+            }
+          }
+        }
+      },
+      {
+        "id": "trends_get",
+        "method": "GET",
+        "path": "/api/trends",
+        "fileLocation": "app/api/trends/route.ts",
+        "access": ["owner"],
+        "tables": ["market_trends", "executive_summaries"],
+        "request": {
+          "query": {
+            "refresh": false
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Data market trends berhasil diambil",
+            "data": {
+              "commodities": [
+                {
+                  "name": "Daging Sapi",
+                  "type": "commodity",
+                  "date": "2026-11-24",
+                  "region": "Surabaya",
+                  "price": 135000,
+                  "changePercentage": 3.8,
+                  "source": "PIHPS"
+                }
+              ],
+              "foodTrends": [
+                {
+                  "name": "Bakso Mercon Pedas",
+                  "type": "food_trend",
+                  "date": "2026-11-24",
+                  "payload": {
+                    "description": "Tren bakso dengan kuah pedas.",
+                    "recommendation": "Pertimbangkan pengembangan menu pedas.",
+                    "demandFactor": 1.1
+                  }
+                }
+              ],
+              "executiveSummary": {
+                "headline": "Tren permintaan bakso meningkat",
+                "content": "Permintaan menu bakso menunjukkan potensi peningkatan.",
+                "actionItems": [
+                  "Pantau kebutuhan bahan baku.",
+                  "Perhatikan perubahan harga daging."
+                ],
+                "generatedAt": "2026-11-24T22:30:00.000Z"
+              }
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z",
+              "isFallback": false
+            }
+          }
+        }
+      },
+      {
+        "id": "shopping_list",
+        "method": "GET",
+        "path": "/api/shopping",
+        "fileLocation": "app/api/shopping/route.ts",
+        "access": ["owner", "kitchen_staff"],
+        "tables": ["purchase_lists", "purchase_list_items", "ingredients"],
+        "request": {
+          "query": {
+            "date": "2026-11-25",
+            "status": "all | pending | purchased"
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Daftar belanja berhasil diambil",
+            "data": {
+              "date": "2026-11-25",
+              "totalEstimatedCost": 1755000,
+              "isStockFallbackZero": false,
+              "items": [
+                {
+                  "id": "550e8400-e29b-41d4-a716-446655440005",
+                  "ingredientId": "550e8400-e29b-41d4-a716-446655440004",
+                  "ingredientName": "Daging Sapi Segar",
+                  "grossRequirement": 16300,
+                  "remainingStock": 3500,
+                  "netRequirement": 12800,
+                  "purchaseQuantity": 13,
+                  "purchaseUnit": "kg",
+                  "estimatedSubtotal": 1755000,
+                  "isPurchased": false
+                }
+              ]
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "shopping_detail",
+        "method": "GET",
+        "path": "/api/shopping/[id]",
+        "fileLocation": "app/api/shopping/[id]/route.ts",
+        "access": ["owner", "kitchen_staff"],
+        "tables": [
+          "purchase_list_items",
+          "menu_forecasts",
+          "menus",
+          "recipe_items",
+          "ingredients"
+        ],
+        "request": {
+          "params": {
+            "id": "550e8400-e29b-41d4-a716-446655440005"
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Detail item berhasil diambil",
+            "data": {
+              "id": "550e8400-e29b-41d4-a716-446655440005",
+              "ingredientName": "Daging Sapi Segar",
+              "grossRequirement": 16300,
+              "remainingStock": 3500,
+              "netRequirement": 12800,
+              "purchaseQuantity": 13,
+              "purchaseUnit": "kg",
+              "isPurchased": false,
+              "bomCalculationDetails": {
+                "menuSources": [
+                  {
+                    "menuName": "Bakso Urat Istimewa",
+                    "predictedQuantity": 70,
+                    "quantityPerPortion": 110,
+                    "totalRequirement": 7700
+                  }
+                ]
+              }
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "shopping_toggle",
+        "method": "PATCH",
+        "path": "/api/shopping/[id]",
+        "fileLocation": "app/api/shopping/[id]/route.ts",
+        "access": ["owner", "kitchen_staff"],
+        "tables": ["purchase_list_items"],
+        "request": {
+          "params": {
+            "id": "550e8400-e29b-41d4-a716-446655440005"
+          },
+          "contentType": "application/json",
+          "body": {
+            "isPurchased": true
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Status pembelian berhasil diperbarui",
+            "data": {
+              "id": "550e8400-e29b-41d4-a716-446655440005",
+              "isPurchased": true
+            },
+            "meta": {
+              "timestamp": "2026-11-25T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "id": "cron_daily_processing",
+        "method": "POST",
+        "path": "/api/cron/daily-processing",
+        "fileLocation": "app/api/cron/daily-processing/route.ts",
+        "access": ["cron_scheduler"],
+        "tables": [
+          "daily_sales",
+          "daily_inventory_inputs",
+          "forecast_runs",
+          "menu_forecasts",
+          "recipe_items",
+          "purchase_lists",
+          "purchase_list_items",
+          "market_trends",
+          "executive_summaries"
+        ],
+        "request": {
+          "headers": {
+            "Authorization": "Bearer <CRON_SECRET>"
+          },
+          "contentType": "application/json",
+          "body": {
+            "targetDate": "2026-11-25",
+            "forceRerun": false
+          }
+        },
+        "responses": {
+          "200": {
+            "success": true,
+            "message": "Daily processing berhasil dijalankan",
+            "data": {
+              "forecasting": "success",
+              "marketTrends": "success",
+              "executiveSummary": "success",
+              "shoppingList": "success",
+              "targetDate": "2026-11-25",
+              "fallbacksTriggered": []
+            },
+            "meta": {
+              "timestamp": "2026-11-25T22:30:05.000Z"
+            }
+          }
+        }
+      }
+    ],
+    "fallbackPolicies": {
+      "corruptCsvUpload": "Reject with HTTP 422 and specific row error details",
+      "missingNightlyStockInput": "Assume remaining_stock = 0 (Opsi A) and flag isStockFallbackZero = true",
+      "geminiApiTimeoutOrQuota": "Serve latest 24h cached records from market_trends and executive_summaries with meta.isFallback = true",
+      "coldStartSalesHistory": "Switch forecasting model automatically from Prophet/SARIMA to Moving Average 7-Hari when history < 28 days"
+    }
+  }
+}

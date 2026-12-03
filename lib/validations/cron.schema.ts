@@ -1,0 +1,2 @@
+// Validasi request cron
+export {};

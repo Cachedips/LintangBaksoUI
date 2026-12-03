@@ -1,0 +1,1 @@
+-- PK, FK, UK, CHECK role

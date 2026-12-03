@@ -1,0 +1,2 @@
+// Validasi query trends
+export {};
