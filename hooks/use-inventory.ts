@@ -1,0 +1,2 @@
+// Hook data stok
+export {};

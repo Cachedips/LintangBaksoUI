@@ -1,0 +1,2 @@
+// Hook data tren
+export {};
