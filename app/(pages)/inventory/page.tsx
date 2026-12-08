@@ -1,14 +1,16 @@
-
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import type { InventoryItem } from '@/lib/types';
 import { getInventory } from '@/lib/services/inventory.service';
+import Sidebar from '@/components/layout/sidebar';
+import Header from '@/components/layout/header';
 import StockStatus from '@/components/inventory/StockStatus';
 import StockTable from '@/components/inventory/StockTable';
 import StockInputForm from '@/components/inventory/StockInputForm';
 
 export default function InventoryPage() {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [ingredients, setIngredients] = useState<InventoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -19,7 +21,7 @@ export default function InventoryPage() {
       setErrorMessage('');
 
       const response = await getInventory();
-      setIngredients(response.data);
+      setIngredients(response);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -40,41 +42,53 @@ export default function InventoryPage() {
   }, [loadInventory]);
 
   return (
-    <main className="space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">
-          Inventaris Bahan Baku
-        </h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Pantau persediaan dan catat stok fisik bahan baku Bakso Lintang.
-        </p>
-      </div>
+    <div className="owner-dashboard">
+      <Sidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
 
-      {isLoading ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
-          Memuat data inventaris...
+      <main className="owner-dashboard-main">
+        <Header
+          onMenuClick={() => setSidebarOpen((prev) => !prev)}
+        />
+
+        <div className="owner-dashboard-content inventory-page">
+          <header className="inventory-heading">
+            <div>
+              <h1>Inventaris Bahan Baku</h1>
+              <p>
+                Pantau persediaan dan catat stok fisik bahan baku Bakso Lintang.
+              </p>
+            </div>
+          </header>
+
+          {isLoading ? (
+            <div className="inventory-feedback">
+              Memuat data inventaris...
+            </div>
+          ) : errorMessage ? (
+            <div className="inventory-error">
+              <p>{errorMessage}</p>
+              <button
+                type="button"
+                onClick={() => void loadInventory()}
+              >
+                Coba Lagi
+              </button>
+            </div>
+          ) : (
+            <div className="inventory-content">
+              <StockStatus ingredients={ingredients} />
+              <StockTable ingredients={ingredients} />
+              <StockInputForm
+                ingredients={ingredients}
+                onSuccess={() => void loadInventory()}
+              />
+            </div>
+          )}
         </div>
-      ) : errorMessage ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-5">
-          <p className="text-sm text-red-700">{errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => void loadInventory()}
-            className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-          >
-            Coba Lagi
-          </button>
-        </div>
-      ) : (
-        <>
-          <StockStatus ingredients={ingredients} />
-          <StockTable ingredients={ingredients} />
-          <StockInputForm
-            ingredients={ingredients}
-            onSuccess={() => void loadInventory()}
-          />
-        </>
-      )}
-    </main>
+      </main>
+    </div>
   );
 }

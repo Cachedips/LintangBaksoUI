@@ -1,4 +1,4 @@
-
+﻿
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -8,98 +8,185 @@ import {
   Minus,
 } from 'lucide-react';
 
-const trendItems = [
-  {
-    name: 'Harga Daging Sapi',
-    category: 'Harga Bahan Baku',
-    status: 'Menunggu Data',
-    direction: 'neutral',
-  },
-  {
-    name: 'Harga Bawang Putih',
-    category: 'Harga Bahan Baku',
-    status: 'Menunggu Data',
-    direction: 'neutral',
-  },
-  {
-    name: 'Tren Permintaan Bakso',
-    category: 'Tren Pasar',
-    status: 'Menunggu Data',
-    direction: 'neutral',
-  },
-];
+import type { MarketTrendsData } from '@/lib/types';
 
-export default function MarketTrendSection() {
+interface MarketTrendSectionProps {
+  data: MarketTrendsData | null;
+  loading: boolean;
+  error: string | null;
+  isFallback: boolean;
+}
+
+export default function MarketTrendSection({
+  data,
+  loading,
+  error,
+  isFallback,
+}: MarketTrendSectionProps) {
+  const commodities = data?.commodities ?? [];
+  const foodTrends = data?.foodTrends ?? [];
+
   return (
-    <section className="rounded-2xl border border-[#b7cbb9] bg-white p-5 shadow-sm">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#087b4b] text-white">
+    <section className="dashboard-card market-trend-card">
+      <div className="market-trend-header">
+        <div className="market-trend-heading">
+          <div className="market-trend-icon">
             <Activity size={20} />
           </div>
 
           <div>
-            <h2 className="text-base font-bold text-[#087b4b]">
+            <h2 className="dashboard-card-title">
               Radar Tren Pasar
             </h2>
-            <p className="text-xs text-gray-500">
+            <p className="dashboard-description">
               Pemantauan harga bahan baku dan tren pasar
             </p>
           </div>
         </div>
 
-        <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-          Menunggu Data API
+        <span className="dashboard-badge">
+          {loading
+            ? 'Memuat Data'
+            : error
+              ? 'Tidak Tersedia'
+              : isFallback
+                ? 'Data Fallback'
+                : data
+                  ? 'Data Terbaru'
+                  : 'Belum Tersedia'}
         </span>
       </div>
 
-      <div className="space-y-3">
-        {trendItems.map((item) => (
-          <article
-            key={item.name}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d7e4d9] p-4"
-          >
-            <div>
-              <p className="text-sm font-semibold text-gray-800">
-                {item.name}
-              </p>
-              <p className="mt-1 text-xs text-gray-500">
-                {item.category}
-              </p>
-            </div>
+      <div className="market-trend-list">
+        {loading ? (
+          <div className="dashboard-empty" role="status">
+            Memuat data tren pasar...
+          </div>
+        ) : error ? (
+          <div className="dashboard-empty" role="alert">
+            Data tren pasar belum dapat dimuat.
+          </div>
+        ) : commodities.length === 0 && foodTrends.length === 0 ? (
+          <div className="dashboard-empty">
+            Belum ada data tren pasar yang tersedia.
+          </div>
+        ) : (
+          <>
+            {commodities.map((item, index) => {
+              const change = item.changePercentage;
 
-            <div className="flex items-center gap-2">
-              {item.direction === 'up' ? (
-                <TrendingUp size={17} className="text-red-500" />
-              ) : item.direction === 'down' ? (
-                <TrendingDown size={17} className="text-green-600" />
-              ) : (
-                <Minus size={17} className="text-gray-400" />
-              )}
+              const isIncreasing =
+                typeof change === 'number' && change > 0;
 
-              <span className="rounded-full bg-gray-100 px-3 py-1 text-[10px] font-medium text-gray-600">
-                {item.status}
-              </span>
-            </div>
-          </article>
-        ))}
+              const isDecreasing =
+                typeof change === 'number' && change < 0;
+
+              const status =
+                typeof change !== 'number'
+                  ? 'Belum diketahui'
+                  : isIncreasing
+                    ? 'Naik'
+                    : isDecreasing
+                      ? 'Turun'
+                      : 'Stabil';
+
+              return (
+                <article
+                  key={`${item.name}-${item.date}-${index}`}
+                  className="market-trend-item"
+                >
+                  <div className="market-trend-item-info">
+                    <p className="market-trend-item-name">
+                      {item.name}
+                    </p>
+
+                    <p className="market-trend-item-category">
+                      Harga Bahan Baku
+                      {item.price !== null
+                        ? ` · Rp ${new Intl.NumberFormat('id-ID').format(item.price)}`
+                        : ' · Harga belum tersedia'}
+                    </p>
+                  </div>
+
+                  <div className="market-trend-item-status">
+                    {isIncreasing ? (
+                      <TrendingUp
+                        size={17}
+                        className="market-trend-direction-up"
+                      />
+                    ) : isDecreasing ? (
+                      <TrendingDown
+                        size={17}
+                        className="market-trend-direction-down"
+                      />
+                    ) : (
+                      <Minus
+                        size={17}
+                        className="market-trend-direction-neutral"
+                      />
+                    )}
+
+                    <span className="market-trend-status">
+                      {status}
+                      {typeof change === 'number'
+                        ? ` (${change > 0 ? '+' : ''}${change}%)`
+                        : ''}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+
+            {foodTrends.map((item, index) => (
+              <article
+                key={`${item.name}-${item.date}-${index}`}
+                className="market-trend-item"
+              >
+                <div className="market-trend-item-info">
+                  <p className="market-trend-item-name">
+                    {item.name}
+                  </p>
+
+                  <p className="market-trend-item-category">
+                    {item.payload.description}
+                  </p>
+                </div>
+
+                <div className="market-trend-item-status">
+                  <Activity
+                    size={17}
+                    className="market-trend-direction-neutral"
+                  />
+
+                  <span className="market-trend-status">
+                    Tren Kuliner
+                  </span>
+                </div>
+              </article>
+            ))}
+          </>
+        )}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-green-50 p-4">
-        <div>
-          <h3 className="text-sm font-semibold text-[#087b4b]">
+      <div className="market-trend-footer">
+        <div className="market-trend-footer-info">
+          <h3 className="market-trend-footer-title">
             Pantau Kondisi Pasar
           </h3>
-          <p className="mt-1 text-xs text-gray-600">
-            Lihat analisis harga dan perkembangan tren pasar.
+
+          <p className="market-trend-footer-description">
+            {isFallback
+              ? 'Informasi pasar menggunakan data fallback dari API.'
+              : 'Lihat analisis harga dan perkembangan tren pasar.'}
           </p>
         </div>
 
         <Link
           href="/trends"
-          className="inline-flex items-center gap-2 rounded-xl bg-[#087b4b] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#06633e]"
+          className="market-trend-button"
         >
-          Buka Radar Tren <ArrowRight size={15} />
+          Buka Radar Tren
+          <ArrowRight size={15} />
         </Link>
       </div>
     </section>

@@ -1,38 +1,19 @@
 
-import type {
-  ApiResponse,
-  ApiErrorResponse,
-  MarketTrendsData,
-} from '@/lib/types';
+import { apiRequestWithMeta } from '@/lib/api';
+import type { ApiRequestResult } from '@/lib/api';
+import type { MarketTrendsData } from '@/lib/types';
 
 const TRENDS_ENDPOINT = '/api/trends';
 
-// ==========================================
-// GET MARKET TREND INSIGHTS
-// ==========================================
-
+/**
+ * Mengambil data market trends beserta metadata response.
+ * GET /api/trends
+ */
 export async function getMarketTrends(): Promise<
-  ApiResponse<MarketTrendsData>
+  ApiRequestResult<MarketTrendsData>
 > {
-  const response = await fetch(TRENDS_ENDPOINT, {
+  return apiRequestWithMeta<MarketTrendsData>(TRENDS_ENDPOINT, {
     method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-    },
     cache: 'no-store',
   });
-
-  const result = (await response.json()) as
-    | ApiResponse<MarketTrendsData>
-    | ApiErrorResponse;
-
-  if (!response.ok || !result.success) {
-    throw new Error(
-      result.success
-        ? 'Gagal mengambil data market trends.'
-        : result.error.message,
-    );
-  }
-
-  return result;
 }

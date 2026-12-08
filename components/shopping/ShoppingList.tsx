@@ -2,6 +2,15 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import {
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  RefreshCw,
+  ShoppingBasket,
+} from 'lucide-react';
+
 import type { ShoppingItem, ShoppingListData } from '@/lib/types';
 import {
   formatCurrency,
@@ -13,33 +22,54 @@ import { updateShoppingItemStatus } from '@/lib/services/shopping.service';
 interface ShoppingListProps {
   data: ShoppingListData;
   onSuccess?: () => void;
+  previewMode?: boolean;
 }
+
+type ShoppingTab = 'tomorrow' | 'history';
 
 export default function ShoppingList({
   data,
   onSuccess,
+  previewMode = false,
 }: ShoppingListProps) {
   const [items, setItems] = useState<ShoppingItem[]>(data.items);
   const [loadingItems, setLoadingItems] = useState<string[]>([]);
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
+  const [activeTab, setActiveTab] = useState<ShoppingTab>('tomorrow');
   const [errorMessage, setErrorMessage] = useState('');
+
+  const purchasedCount = items.filter((item) => item.isPurchased).length;
+  const remainingCount = items.length - purchasedCount;
+  const progress =
+    items.length > 0 ? (purchasedCount / items.length) * 100 : 0;
 
   const handlePurchasedChange = async (
     itemId: string,
-    isPurchased: boolean
+    isPurchased: boolean,
   ) => {
     setErrorMessage('');
-
     setLoadingItems((previous) => [...previous, itemId]);
+
+    if (previewMode) {
+      setItems((previous) =>
+        previous.map((item) =>
+          item.id === itemId ? { ...item, isPurchased } : item,
+        ),
+      );
+
+      setLoadingItems((previous) =>
+        previous.filter((id) => id !== itemId),
+      );
+      return;
+    }
 
     try {
       await updateShoppingItemStatus(itemId, isPurchased);
 
       setItems((previous) =>
         previous.map((item) =>
-          item.id === itemId
-            ? { ...item, isPurchased }
-            : item
-        )
+          item.id === itemId ? { ...item, isPurchased } : item,
+        ),
       );
 
       onSuccess?.();
@@ -47,192 +77,311 @@ export default function ShoppingList({
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Gagal memperbarui status pembelian.'
+          : 'Gagal memperbarui status pembelian.',
       );
     } finally {
       setLoadingItems((previous) =>
-        previous.filter((id) => id !== itemId)
+        previous.filter((id) => id !== itemId),
       );
     }
   };
 
-  const purchasedCount = items.filter(
-    (item) => item.isPurchased
-  ).length;
+  const handleMarkAllPurchased = async () => {
+    const remainingItems = items.filter((item) => !item.isPurchased);
 
-  const remainingCount = items.length - purchasedCount;
+    if (remainingItems.length === 0 || isMarkingAll) {
+      return;
+    }
+
+    setErrorMessage('');
+    setIsMarkingAll(true);
+    setLoadingItems(remainingItems.map((item) => item.id));
+
+    if (previewMode) {
+      setItems((previous) =>
+        previous.map((item) => ({ ...item, isPurchased: true })),
+      );
+      setLoadingItems([]);
+      setIsMarkingAll(false);
+      return;
+    }
+
+    try {
+      for (const item of remainingItems) {
+        await updateShoppingItemStatus(item.id, true);
+
+        setItems((previous) =>
+          previous.map((current) =>
+            current.id === item.id
+              ? { ...current, isPurchased: true }
+              : current,
+          ),
+        );
+      }
+
+      onSuccess?.();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Sebagian status pembelian gagal diperbarui. Silakan periksa kembali daftar belanja.',
+      );
+    } finally {
+      setLoadingItems([]);
+      setIsMarkingAll(false);
+    }
+  };
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      {/* Header */}
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <section className="shopping-redesign">
+      <div className="shopping-redesign-heading">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">
-            Daftar Belanja Bahan Baku
-          </h2>
-
-          <p className="mt-1 text-sm text-gray-500">
-            Daftar kebutuhan pembelian berdasarkan hasil forecasting dan stok tersedia.
+          <span className="shopping-eyebrow">
+            SMART PURCHASING
+          </span>
+          <h2>Daftar Belanja Bahan Baku</h2>
+          <p>
+            Pantau kebutuhan pembelian bahan baku berdasarkan hasil
+            forecasting dan persediaan inventaris.
           </p>
         </div>
 
-        <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700">
-          {formatDate(data.date)}
-        </span>
-      </div>
-
-      {/* Ringkasan */}
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-lg bg-gray-50 p-4">
-          <p className="text-xs text-gray-500">
-            Total Bahan Baku
-          </p>
-          <p className="mt-1 text-xl font-bold text-gray-900">
-            {items.length}
-          </p>
-        </div>
-
-        <div className="rounded-lg bg-green-50 p-4">
-          <p className="text-xs text-green-700">
-            Sudah Dibeli
-          </p>
-          <p className="mt-1 text-xl font-bold text-green-700">
-            {purchasedCount}
-          </p>
-        </div>
-
-        <div className="rounded-lg bg-orange-50 p-4">
-          <p className="text-xs text-orange-700">
-            Belum Dibeli
-          </p>
-          <p className="mt-1 text-xl font-bold text-orange-700">
-            {remainingCount}
-          </p>
+        <div className="shopping-date-chip">
+          <CalendarDays size={17} />
+          <span>{formatDate(data.date)}</span>
         </div>
       </div>
 
-      {/* Total Estimasi */}
-      <div className="mb-5 rounded-lg border border-blue-100 bg-blue-50 p-4">
-        <p className="text-sm text-blue-700">
-          Total Estimasi Biaya Belanja
-        </p>
+      <div className="shopping-redesign-summary">
+        <article className="shopping-stat-card">
+          <div className="shopping-stat-icon shopping-stat-icon--green">
+            <ShoppingBasket size={21} />
+          </div>
+          <div>
+            <span>Total Bahan Baku</span>
+            <strong>{items.length}</strong>
+            <small>Jenis bahan baku</small>
+          </div>
+        </article>
 
-        <p className="mt-1 text-2xl font-bold text-blue-900">
-          {formatCurrency(data.totalEstimatedCost)}
-        </p>
+        <article className="shopping-stat-card">
+          <div className="shopping-stat-icon shopping-stat-icon--orange">
+            <CheckCircle2 size={21} />
+          </div>
+          <div>
+            <span>Sudah Dibeli</span>
+            <strong>{purchasedCount}</strong>
+            <small>Bahan sudah terpenuhi</small>
+          </div>
+        </article>
+
+        <article className="shopping-stat-card">
+          <div className="shopping-stat-icon shopping-stat-icon--blue">
+            <ClipboardList size={21} />
+          </div>
+          <div>
+            <span>Belum Dibeli</span>
+            <strong>{remainingCount}</strong>
+            <small>Bahan perlu dibeli</small>
+          </div>
+        </article>
       </div>
 
-      {/* Error */}
+      <div className="shopping-budget-card">
+        <div className="shopping-budget-copy">
+          <span>Total Estimasi Biaya Belanja</span>
+          <strong>{formatCurrency(data.totalEstimatedCost)}</strong>
+          <small>Perkiraan biaya seluruh kebutuhan pembelian</small>
+        </div>
+
+        <div className="shopping-budget-progress">
+          <div className="shopping-progress-heading">
+            <span>Progres pembelian</span>
+            <strong>{Math.round(progress)}%</strong>
+          </div>
+          <div
+            className="shopping-progress-track"
+            role="progressbar"
+            aria-valuenow={Math.round(progress)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Progres pembelian bahan baku"
+          >
+            <span style={{ width: `${progress}%` }} />
+          </div>
+          <small>
+            {purchasedCount} dari {items.length} bahan telah dibeli
+          </small>
+        </div>
+      </div>
+
       {errorMessage && (
-        <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div className="shopping-redesign-error" role="alert">
           {errorMessage}
-        </p>
-      )}
-
-      {/* Tabel Belanja */}
-      {items.length === 0 ? (
-        <p className="py-8 text-center text-sm text-gray-500">
-          Belum ada daftar belanja yang tersedia.
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[850px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 bg-gray-50 text-gray-600">
-                <th className="px-4 py-3 font-semibold">
-                  Bahan Baku
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Kebutuhan Kotor
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Stok Tersedia
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Kebutuhan Bersih
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Jumlah Pembelian
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Estimasi Biaya
-                </th>
-                <th className="px-4 py-3 text-center font-semibold">
-                  Status
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {items.map((item) => {
-                const isLoading = loadingItems.includes(item.id);
-
-                return (
-                  <tr
-                    key={item.id}
-                    className="border-b border-gray-100 last:border-0 hover:bg-gray-50"
-                  >
-                    <td className="px-4 py-3 font-medium text-gray-900">
-                      {item.ingredientName}
-                    </td>
-
-                    <td className="px-4 py-3 text-right text-gray-600">
-                      {formatNumber(item.grossRequirement)}
-                    </td>
-
-                    <td className="px-4 py-3 text-right text-gray-600">
-                      {formatNumber(item.remainingStock)}
-                    </td>
-
-                    <td className="px-4 py-3 text-right font-medium text-gray-900">
-                      {formatNumber(item.netRequirement)}
-                    </td>
-
-                    <td className="px-4 py-3 text-right text-gray-600">
-                      {formatNumber(item.purchaseQuantity)} {item.purchaseUnit}
-                    </td>
-
-                    <td className="whitespace-nowrap px-4 py-3 text-right text-gray-900">
-                      {formatCurrency(item.estimatedSubtotal)}
-                    </td>
-
-                    <td className="px-4 py-3 text-center">
-                      <label className="inline-flex cursor-pointer items-center justify-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={item.isPurchased}
-                          disabled={isLoading}
-                          onChange={(event) =>
-                            handlePurchasedChange(
-                              item.id,
-                              event.target.checked
-                            )
-                          }
-                          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed"
-                        />
-
-                        <span
-                          className={`whitespace-nowrap text-xs font-medium ${
-                            item.isPurchased
-                              ? 'text-green-700'
-                              : 'text-orange-700'
-                          }`}
-                        >
-                          {isLoading
-                            ? 'Menyimpan...'
-                            : item.isPurchased
-                              ? 'Sudah dibeli'
-                              : 'Belum dibeli'}
-                        </span>
-                      </label>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
         </div>
       )}
+
+      <div className="shopping-list-panel">
+        <div className="shopping-tabs-header">
+          <div className="shopping-tabs" role="tablist" aria-label="Daftar belanja">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tomorrow'}
+              className={
+                activeTab === 'tomorrow'
+                  ? 'shopping-tab shopping-tab--active'
+                  : 'shopping-tab'
+              }
+              onClick={() => setActiveTab('tomorrow')}
+            >
+              Belanja Besok
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'history'}
+              className={
+                activeTab === 'history'
+                  ? 'shopping-tab shopping-tab--active'
+                  : 'shopping-tab'
+              }
+              onClick={() => setActiveTab('history')}
+            >
+              Riwayat Belanja
+            </button>
+          </div>
+
+          {activeTab === 'tomorrow' && (
+            <div className="shopping-list-actions">
+              <button
+                type="button"
+                className="shopping-recalculate-button"
+                disabled
+                title="Fitur akan tersedia setelah endpoint hitung ulang disediakan oleh backend."
+              >
+                <RefreshCw size={16} />
+                Hitung Ulang
+              </button>
+
+              <button
+                type="button"
+                className="shopping-complete-button"
+                onClick={() => void handleMarkAllPurchased()}
+                disabled={remainingCount === 0 || isMarkingAll}
+              >
+                <CheckCircle2 size={16} />
+                {isMarkingAll ? 'Menyimpan...' : 'Tandai Selesai'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {activeTab === 'history' ? (
+          <div className="shopping-history-empty">
+            <div className="shopping-history-icon">
+              <ClipboardList size={28} />
+            </div>
+            <h3>Riwayat Belanja Belum Tersedia</h3>
+            <p>
+              Data riwayat pembelian akan ditampilkan setelah backend
+              menyediakan endpoint riwayat belanja.
+            </p>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="shopping-history-empty">
+            <div className="shopping-history-icon">
+              <ShoppingBasket size={28} />
+            </div>
+            <h3>Belum Ada Daftar Belanja</h3>
+            <p>Belum ada kebutuhan pembelian bahan baku yang tersedia.</p>
+          </div>
+        ) : (
+          <div className="shopping-table-wrapper">
+            <table className="shopping-table shopping-table--redesign">
+              <thead>
+                <tr>
+                  <th>Bahan Baku</th>
+                  <th className="text-right">Kebutuhan Kotor</th>
+                  <th className="text-right">Stok Tersedia</th>
+                  <th className="text-right">Kebutuhan Bersih</th>
+                  <th className="text-right">Jumlah Pembelian</th>
+                  <th className="text-right">Estimasi Biaya</th>
+                  <th className="text-center">Status</th>
+                  <th className="text-center">Detail</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {items.map((item) => {
+                  const isLoading = loadingItems.includes(item.id);
+
+                  return (
+                    <tr key={item.id}>
+                      <td className="shopping-item-name">
+                        {item.ingredientName}
+                      </td>
+                      <td className="text-right">
+                        {formatNumber(item.grossRequirement)}
+                      </td>
+                      <td className="text-right">
+                        {formatNumber(item.remainingStock)}
+                      </td>
+                      <td className="text-right shopping-number-strong">
+                        {formatNumber(item.netRequirement)}
+                      </td>
+                      <td className="text-right">
+                        {formatNumber(item.purchaseQuantity)}{' '}
+                        {item.purchaseUnit}
+                      </td>
+                      <td className="text-right shopping-cost-value">
+                        {formatCurrency(item.estimatedSubtotal)}
+                      </td>
+                      <td className="text-center">
+                        <label className="shopping-purchase-control">
+                          <input
+                            type="checkbox"
+                            checked={item.isPurchased}
+                            disabled={isLoading || isMarkingAll}
+                            onChange={(event) =>
+                              void handlePurchasedChange(
+                                item.id,
+                                event.target.checked,
+                              )
+                            }
+                          />
+                          <span
+                            className={
+                              item.isPurchased
+                                ? 'purchased'
+                                : 'not-purchased'
+                            }
+                          >
+                            {isLoading
+                              ? 'Menyimpan...'
+                              : item.isPurchased
+                                ? 'Sudah dibeli'
+                                : 'Belum dibeli'}
+                          </span>
+                        </label>
+                      </td>
+                      <td className="text-center">
+                        <Link
+                          href={`/shopping/${encodeURIComponent(item.id)}`}
+                          className="shopping-detail-link"
+                        >
+                          Lihat Detail
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
