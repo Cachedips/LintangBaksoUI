@@ -33,8 +33,10 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const isActive = (href: string) =>
     href === '/dashboard'
-      ? pathname === '/dashboard'
+      ? pathname === href
       : pathname === href || pathname.startsWith(`${href}/`);
+
+  const profileActive = isActive('/profile');
 
   return (
     <aside
@@ -44,29 +46,27 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     >
       <Link
         href="/dashboard"
-        title="Inventory Forecasting"
+        title="Bakso Lintang"
         onClick={onClose}
         className={`sidebar-brand ${
           !isOpen ? 'sidebar-brand--closed' : ''
         }`}
       >
         <div className="sidebar-brand-icon">
-          <Package size={22} />
+          <Package size={22} strokeWidth={1.8} />
         </div>
 
         {isOpen && (
-          <div>
-            <h2 className="sidebar-brand-title">
-              Inventory
-            </h2>
+          <div className="sidebar-brand-text">
+            <h2 className="sidebar-brand-title">Bakso Lintang</h2>
             <p className="sidebar-brand-description">
-              Forecasting
+              Inventory Forecasting
             </p>
           </div>
         )}
       </Link>
 
-      <nav className="sidebar-navigation">
+      <nav className="sidebar-navigation" aria-label="Navigasi utama">
         {navigation.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
@@ -77,15 +77,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               href={item.href}
               onClick={onClose}
               title={!isOpen ? item.label : undefined}
+              aria-current={active ? 'page' : undefined}
               className={`sidebar-link ${
                 !isOpen ? 'sidebar-link--closed' : ''
-              } ${
-                active ? 'sidebar-link--active' : ''
-              }`}
+              } ${active ? 'sidebar-link--active' : ''}`}
             >
               <Icon
-                size={24}
-                strokeWidth={2}
+                size={20}
+                strokeWidth={1.8}
                 className="sidebar-link-icon"
               />
 
@@ -95,22 +94,25 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
         })}
       </nav>
 
-      <Link
-        href="/profile"
-        onClick={onClose}
-        title={!isOpen ? 'Profil' : undefined}
-        className={`sidebar-link ${
-          !isOpen ? 'sidebar-link--closed' : ''
-        }`}
-      >
-        <UserRound
-          size={24}
-          strokeWidth={2}
-          className="sidebar-link-icon"
-        />
+      <div className="sidebar-bottom">
+        <Link
+          href="/profile"
+          onClick={onClose}
+          title={!isOpen ? 'Profil' : undefined}
+          aria-current={profileActive ? 'page' : undefined}
+          className={`sidebar-link ${
+            !isOpen ? 'sidebar-link--closed' : ''
+          } ${profileActive ? 'sidebar-link--active' : ''}`}
+        >
+          <UserRound
+            size={20}
+            strokeWidth={1.8}
+            className="sidebar-link-icon"
+          />
 
-        {isOpen && <span>Profil</span>}
-      </Link>
+          {isOpen && <span>Profil</span>}
+        </Link>
+      </div>
     </aside>
   );
 }

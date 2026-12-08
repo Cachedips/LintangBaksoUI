@@ -6,25 +6,42 @@ import {
   Package,
 } from 'lucide-react';
 
-const preparationItems = [
-  {
-    name: 'Bakso',
-    category: 'Menu Utama',
-    quantity: 'Belum tersedia',
-  },
-  {
-    name: 'Mie',
-    category: 'Pelengkap',
-    quantity: 'Belum tersedia',
-  },
-  {
-    name: 'Es Teh',
-    category: 'Minuman',
-    quantity: 'Belum tersedia',
-  },
-];
+import type { ForecastingData } from '@/lib/types';
 
-export default function MenuPreparationTable() {
+interface MenuPreparationTableProps {
+  data: ForecastingData | null;
+  loading: boolean;
+  error: string | null;
+}
+
+export default function MenuPreparationTable({
+  data,
+  loading,
+  error,
+}: MenuPreparationTableProps) {
+  const preparationItems = data?.forecasts[0]?.items ?? [];
+
+  const preparationDate = data?.forecasts[0]?.date;
+
+  const formattedDate = preparationDate
+    ? new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta',
+      }).format(
+        new Date(`${preparationDate.slice(0, 10)}T00:00:00+07:00`),
+      )
+    : null;
+
+  const statusLabel = loading
+    ? 'Memuat Data'
+    : error
+      ? 'Tidak Tersedia'
+      : preparationItems.length > 0
+        ? 'Data Proyeksi'
+        : 'Belum Tersedia';
+
   return (
     <section className="menu-preparation-card">
       <div className="menu-preparation-header">
@@ -39,12 +56,13 @@ export default function MenuPreparationTable() {
             </h2>
             <p className="menu-preparation-description">
               Daftar menu berdasarkan proyeksi kebutuhan
+              {formattedDate ? ` — ${formattedDate}` : ''}
             </p>
           </div>
         </div>
 
         <span className="menu-preparation-status">
-          Menunggu Data API
+          {statusLabel}
         </span>
       </div>
 
@@ -60,36 +78,52 @@ export default function MenuPreparationTable() {
           </thead>
 
           <tbody>
-            {preparationItems.map((item) => (
-              <tr key={item.name}>
-                <td>
-                  <div className="menu-preparation-name">
-                    <Package
-                      size={16}
-                      className="menu-preparation-package-icon"
-                    />
-
-                    <span className="menu-preparation-item-name">
-                      {item.name}
-                    </span>
-                  </div>
-                </td>
-
-                <td className="menu-preparation-category">
-                  {item.category}
-                </td>
-
-                <td className="menu-preparation-quantity">
-                  {item.quantity}
-                </td>
-
-                <td>
-                  <span className="menu-preparation-row-status">
-                    Menunggu proyeksi
-                  </span>
-                </td>
+            {loading ? (
+              <tr>
+                <td colSpan={4}>Memuat data proyeksi...</td>
               </tr>
-            ))}
+            ) : error ? (
+              <tr>
+                <td colSpan={4}>Data proyeksi gagal dimuat.</td>
+              </tr>
+            ) : preparationItems.length === 0 ? (
+              <tr>
+                <td colSpan={4}>Belum ada data proyeksi untuk ditampilkan.</td>
+              </tr>
+            ) : (
+              preparationItems.map((item) => (
+                <tr key={item.menuId}>
+                  <td>
+                    <div className="menu-preparation-name">
+                      <Package
+                        size={16}
+                        className="menu-preparation-package-icon"
+                      />
+
+                      <span className="menu-preparation-item-name">
+                        {item.menuName}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="menu-preparation-category">
+                    —
+                  </td>
+
+                  <td className="menu-preparation-quantity">
+                    {new Intl.NumberFormat('id-ID').format(
+                      item.predictedQuantity,
+                    )} porsi
+                  </td>
+
+                  <td>
+                    <span className="menu-preparation-row-status">
+                      Perlu disiapkan
+                    </span>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

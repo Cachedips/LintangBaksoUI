@@ -237,8 +237,8 @@ export interface CommodityPrice {
   type: 'commodity';
   date: string;
   region: string;
-  price: number;
-  changePercentage: number;
+  price: number | null;
+  changePercentage: number | null;
   source: string;
 }
 

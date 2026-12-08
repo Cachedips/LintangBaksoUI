@@ -1,0 +1,31 @@
+{
+  "commodities": [
+    {
+      "name": "Daging Sapi",
+      "type": "commodity",
+      "date": "2026-11-24",
+      "region": "Surabaya",
+      "price": 135000,
+      "changePercentage": 3.8,
+      "source": "PIHPS"
+    }
+  ],
+  "foodTrends": [
+    {
+      "name": "Bakso Mercon Pedas",
+      "type": "food_trend",
+      "date": "2026-11-24",
+      "payload": {
+        "description": "Deskripsi tren",
+        "recommendation": "Rekomendasi",
+        "demandFactor": 1.1
+      }
+    }
+  ],
+  "executiveSummary": {
+    "headline": "Ringkasan utama",
+    "content": "Isi analisis",
+    "actionItems": ["Rekomendasi 1", "Rekomendasi 2"],
+    "generatedAt": "2026-11-24T22:30:00.000Z"
+  }
+}

@@ -1,39 +1,73 @@
-
-import {
+﻿import {
   Banknote,
   Receipt,
   Star,
   TriangleAlert,
 } from 'lucide-react';
 
-const summaryData = [
-  {
-    title: 'Total Penjualan Hari Ini',
-    value: 'Rp 0',
-    description: 'Menunggu data penjualan',
-    icon: Banknote,
-  },
-  {
-    title: 'Total Transaksi',
-    value: '0',
-    description: 'Transaksi berhasil',
-    icon: Receipt,
-  },
-  {
-    title: 'Menu Terlaris',
-    value: 'Belum tersedia',
-    description: 'Menunggu data menu',
-    icon: Star,
-  },
-  {
-    title: 'Akurasi Proyeksi',
-    value: '—',
-    description: 'Belum ada hasil evaluasi',
-    icon: TriangleAlert,
-  },
-];
+import type { SalesData } from '@/lib/types';
 
-export default function SalesSummary() {
+interface SalesSummaryProps {
+  data: SalesData | null;
+  loading: boolean;
+}
+
+const formatRupiah = (value: number) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(value);
+
+export default function SalesSummary({
+  data,
+  loading,
+}: SalesSummaryProps) {
+  const hasData = Boolean(data && data.sales.length > 0);
+
+  const topMenu = hasData && data
+    ? data.sales.reduce((top, current) =>
+        current.quantity > top.quantity ? current : top,
+      )
+    : null;
+
+  const summaryData = [
+    {
+      title: 'Total Penjualan',
+      value: data ? formatRupiah(data.summary.totalRevenue) : '—',
+      description: loading
+        ? 'Memuat data penjualan...'
+        : data
+          ? 'Omzet pada periode terpilih'
+          : 'Data penjualan belum tersedia',
+      icon: Banknote,
+    },
+    {
+      title: 'Total Porsi Terjual',
+      value: data ? data.summary.totalPortions.toLocaleString('id-ID') : '—',
+      description: loading
+        ? 'Memuat data penjualan...'
+        : data
+          ? 'Jumlah porsi pada periode terpilih'
+          : 'Data penjualan belum tersedia',
+      icon: Receipt,
+    },
+    {
+      title: 'Menu Terlaris',
+      value: topMenu?.menuName ?? '—',
+      description: topMenu
+        ? `${topMenu.quantity.toLocaleString('id-ID')} porsi terjual`
+        : 'Belum ada data menu',
+      icon: Star,
+    },
+    {
+      title: 'Akurasi Proyeksi',
+      value: '—',
+      description: 'Menunggu data evaluasi model',
+      icon: TriangleAlert,
+    },
+  ];
+
   return (
     <section className="sales-summary-grid">
       {summaryData.map((item) => {
@@ -53,11 +87,25 @@ export default function SalesSummary() {
             </p>
 
             <h3 className="sales-summary-value">
-              {item.value}
+              {loading && !data && item.title !== 'Akurasi Proyeksi' ? (
+                <span
+                  className="dashboard-skeleton dashboard-skeleton--value"
+                  aria-label="Memuat data"
+                />
+              ) : (
+                item.value
+              )}
             </h3>
 
             <p className="sales-summary-description">
-              {item.description}
+              {loading && !data && item.title !== 'Akurasi Proyeksi' ? (
+                <span
+                  className="dashboard-skeleton dashboard-skeleton--description"
+                  aria-hidden="true"
+                />
+              ) : (
+                item.description
+              )}
             </p>
           </article>
         );
@@ -65,3 +113,4 @@ export default function SalesSummary() {
     </section>
   );
 }
+

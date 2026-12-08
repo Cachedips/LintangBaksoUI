@@ -1,38 +1,45 @@
 
+import {
+  apiRequest,
+  apiRequestWithMeta,
+} from '@/lib/api';
 import type {
-  ApiResponse,
-  ApiErrorResponse,
+  ApiRequestResult,
+} from '@/lib/api';
+import type {
   ForecastingData,
 } from '@/lib/types';
 
 const FORECASTING_ENDPOINT = '/api/forecasting';
 
-// ==========================================
-// GET DATA FORECASTING
-// ==========================================
-
-export async function getForecasting(): Promise<
-  ApiResponse<ForecastingData>
-> {
-  const response = await fetch(FORECASTING_ENDPOINT, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    cache: 'no-store',
+export async function getForecasting(
+  days = 7,
+): Promise<ForecastingData> {
+  const query = new URLSearchParams({
+    days: String(days),
   });
 
-  const result = (await response.json()) as
-    | ApiResponse<ForecastingData>
-    | ApiErrorResponse;
+  return apiRequest<ForecastingData>(
+    `${FORECASTING_ENDPOINT}?${query.toString()}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    },
+  );
+}
 
-  if (!response.ok || !result.success) {
-    throw new Error(
-      result.success
-        ? 'Gagal mengambil data forecasting.'
-        : result.error.message,
-    );
-  }
+export async function getForecastingWithMeta(
+  days = 7,
+): Promise<ApiRequestResult<ForecastingData>> {
+  const query = new URLSearchParams({
+    days: String(days),
+  });
 
-  return result;
+  return apiRequestWithMeta<ForecastingData>(
+    `${FORECASTING_ENDPOINT}?${query.toString()}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    },
+  );
 }

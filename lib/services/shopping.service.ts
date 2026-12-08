@@ -1,7 +1,6 @@
 
+import { apiRequest } from '@/lib/api';
 import type {
-  ApiResponse,
-  ApiErrorResponse,
   ShoppingListData,
   ShoppingItemDetail,
   ShoppingItemUpdateResult,
@@ -9,78 +8,50 @@ import type {
 
 const SHOPPING_ENDPOINT = '/api/shopping';
 
-// ==========================================
-// GET DAFTAR BELANJA
-// ==========================================
-
-export async function getShoppingList(): Promise<
-  ApiResponse<ShoppingListData>
-> {
-  const response = await fetch(SHOPPING_ENDPOINT, {
+/**
+ * Mengambil daftar belanja.
+ * GET /api/shopping
+ */
+export async function getShoppingList(): Promise<ShoppingListData> {
+  return apiRequest<ShoppingListData>(SHOPPING_ENDPOINT, {
     method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-    },
     cache: 'no-store',
   });
-
-  const result = (await response.json()) as
-    | ApiResponse<ShoppingListData>
-    | ApiErrorResponse;
-
-  if (!response.ok || !result.success) {
-    throw new Error(
-      result.success
-        ? 'Gagal mengambil daftar belanja.'
-        : result.error.message,
-    );
-  }
-
-  return result;
 }
 
-// ==========================================
-// GET DETAIL ITEM BELANJA
-// ==========================================
-
+/**
+ * Mengambil detail item belanja.
+ * GET /api/shopping/[id]
+ */
 export async function getShoppingItemDetail(
   id: string,
-): Promise<ApiResponse<ShoppingItemDetail>> {
-  const response = await fetch(
+): Promise<ShoppingItemDetail> {
+  if (!id.trim()) {
+    throw new Error('ID item belanja wajib diisi.');
+  }
+
+  return apiRequest<ShoppingItemDetail>(
     `${SHOPPING_ENDPOINT}/${encodeURIComponent(id)}`,
     {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
       cache: 'no-store',
     },
   );
-
-  const result = (await response.json()) as
-    | ApiResponse<ShoppingItemDetail>
-    | ApiErrorResponse;
-
-  if (!response.ok || !result.success) {
-    throw new Error(
-      result.success
-        ? 'Gagal mengambil detail item belanja.'
-        : result.error.message,
-    );
-  }
-
-  return result;
 }
 
-// ==========================================
-// PATCH STATUS PEMBELIAN
-// ==========================================
-
+/**
+ * Memperbarui status pembelian.
+ * PATCH /api/shopping/[id]
+ */
 export async function updateShoppingItemStatus(
   id: string,
   isPurchased: boolean,
-): Promise<ApiResponse<ShoppingItemUpdateResult>> {
-  const response = await fetch(
+): Promise<ShoppingItemUpdateResult> {
+  if (!id.trim()) {
+    throw new Error('ID item belanja wajib diisi.');
+  }
+
+  return apiRequest<ShoppingItemUpdateResult>(
     `${SHOPPING_ENDPOINT}/${encodeURIComponent(id)}`,
     {
       method: 'PATCH',
@@ -92,18 +63,4 @@ export async function updateShoppingItemStatus(
       }),
     },
   );
-
-  const result = (await response.json()) as
-    | ApiResponse<ShoppingItemUpdateResult>
-    | ApiErrorResponse;
-
-  if (!response.ok || !result.success) {
-    throw new Error(
-      result.success
-        ? 'Gagal memperbarui status pembelian.'
-        : result.error.message,
-    );
-  }
-
-  return result;
 }

@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState } from 'react';
@@ -18,7 +17,7 @@ export default function StockInputForm({
   onSuccess,
 }: StockInputFormProps) {
   const [stockDate, setStockDate] = useState(
-    new Date().toLocaleDateString('en-CA')
+    new Date().toLocaleDateString('en-CA'),
   );
 
   const [stockValues, setStockValues] = useState<Record<string, string>>({});
@@ -65,7 +64,7 @@ export default function StockInputForm({
     const hasInvalidStock = items.some(
       (item) =>
         !Number.isFinite(item.physicalStock) ||
-        item.physicalStock < 0
+        item.physicalStock < 0,
     );
 
     if (hasInvalidStock) {
@@ -82,13 +81,9 @@ export default function StockInputForm({
       setIsSubmitting(true);
 
       const response = await submitDailyInventory(payload);
-      
-      if (!response.success) {
-        throw new Error('Gagal menyimpan stok fisik.');
-    }
 
       setSuccessMessage(
-        `Berhasil menyimpan stok fisik untuk ${response.data.totalItemsUpdated} bahan baku.`
+        `Berhasil menyimpan stok fisik untuk ${response.totalItemsUpdated} bahan baku.`,
       );
 
       setStockValues({});
@@ -99,7 +94,7 @@ export default function StockInputForm({
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Terjadi kesalahan saat menyimpan stok fisik.'
+          : 'Terjadi kesalahan saat menyimpan stok fisik.',
       );
     } finally {
       setIsSubmitting(false);
@@ -107,67 +102,50 @@ export default function StockInputForm({
   };
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="mb-5">
-        <h2 className="text-lg font-semibold text-gray-900">
-          Input Stok Fisik
-        </h2>
-
-        <p className="mt-1 text-sm text-gray-500">
+    <section className="inventory-panel">
+      <div className="inventory-panel-heading">
+        <h2>Input Stok Fisik</h2>
+        <p>
           Catat jumlah persediaan bahan baku berdasarkan hasil penghitungan fisik.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="mb-5">
-          <label
-            htmlFor="stockDate"
-            className="mb-2 block text-sm font-medium text-gray-700"
-          >
-            Tanggal pencatatan
-          </label>
-
+      <form onSubmit={handleSubmit} className="inventory-form">
+        <div className="inventory-date-field">
+          <label htmlFor="stockDate">Tanggal pencatatan</label>
           <input
             id="stockDate"
             type="date"
             value={stockDate}
             onChange={(event) => setStockDate(event.target.value)}
             required
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:w-auto"
           />
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[650px] text-left text-sm">
+        <div className="inventory-table-wrapper">
+          <table className="inventory-table inventory-input-table">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50 text-gray-600">
-                <th className="px-4 py-3 font-semibold">Bahan Baku</th>
-                <th className="px-4 py-3 font-semibold">Stok Saat Ini</th>
-                <th className="px-4 py-3 font-semibold">Stok Fisik</th>
-                <th className="px-4 py-3 font-semibold">Catatan</th>
+              <tr>
+                <th>Bahan Baku</th>
+                <th>Stok Saat Ini</th>
+                <th>Stok Fisik</th>
+                <th>Catatan</th>
               </tr>
             </thead>
 
             <tbody>
               {ingredients.map((ingredient) => (
-                <tr
-                  key={ingredient.id}
-                  className="border-b border-gray-100 last:border-0"
-                >
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-gray-900">
-                      {ingredient.name}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {ingredient.category}
-                    </p>
+                <tr key={ingredient.id}>
+                  <td className="inventory-table-name">
+                    <span>{ingredient.name}</span>
+                    <small>{ingredient.category}</small>
                   </td>
 
-                  <td className="whitespace-nowrap px-4 py-3 text-gray-600">
+                  <td className="inventory-stock-current">
                     {ingredient.currentStock} {ingredient.unitStock}
                   </td>
 
-                  <td className="px-4 py-3">
+                  <td>
                     <input
                       type="number"
                       min="0"
@@ -177,14 +155,13 @@ export default function StockInputForm({
                       onChange={(event) =>
                         handleStockChange(ingredient.id, event.target.value)
                       }
-                      className="w-36 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     />
-                    <span className="ml-2 text-xs text-gray-500">
+                    <span className="inventory-input-unit">
                       {ingredient.unitStock}
                     </span>
                   </td>
 
-                  <td className="px-4 py-3">
+                  <td>
                     <input
                       type="text"
                       placeholder="Opsional"
@@ -192,7 +169,6 @@ export default function StockInputForm({
                       onChange={(event) =>
                         handleNotesChange(ingredient.id, event.target.value)
                       }
-                      className="w-36 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     />
                   </td>
                 </tr>
@@ -202,28 +178,23 @@ export default function StockInputForm({
         </div>
 
         {ingredients.length === 0 && (
-          <p className="py-6 text-center text-sm text-gray-500">
+          <p className="inventory-table-empty">
             Belum ada data bahan baku yang tersedia.
           </p>
         )}
 
         {errorMessage && (
-          <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {errorMessage}
-          </p>
+          <p className="inventory-message error">{errorMessage}</p>
         )}
 
         {successMessage && (
-          <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">
-            {successMessage}
-          </p>
+          <p className="inventory-message success">{successMessage}</p>
         )}
 
-        <div className="mt-5 flex justify-end">
+        <div className="inventory-form-actions">
           <button
             type="submit"
             disabled={isSubmitting || ingredients.length === 0}
-            className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? 'Menyimpan...' : 'Simpan Stok Fisik'}
           </button>

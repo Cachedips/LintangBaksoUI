@@ -6,661 +6,452 @@
 
 Proyek ini memanfaatkan data historis transaksi penjualan dari aplikasi kasir APOS, perhitungan kebutuhan bahan baku berdasarkan resep atau *Bill of Materials* (BOM), teknologi *Time-Series Forecasting*, serta AI untuk menganalisis tren harga bahan pokok dan tren kuliner.
 
-Sistem dirancang menggunakan pendekatan **Zero-Integration**, yaitu pengguna mengunggah laporan penjualan APOS dalam format CSV/XLSX tanpa melakukan integrasi API langsung atau modifikasi terhadap sistem kasir APOS.
+Sistem dirancang dengan pendekatan **Zero-Integration**, yaitu pengguna mengunggah laporan penjualan APOS dalam format CSV/XLSX tanpa integrasi API langsung atau modifikasi terhadap sistem kasir APOS.
 
 ### 1.1 Permasalahan
 
-Beberapa permasalahan yang menjadi dasar pengembangan aplikasi:
-
 1. Perhitungan kebutuhan bahan baku harian masih dilakukan secara manual.
 2. Terdapat risiko kelebihan atau kekurangan pembelian bahan baku.
-3. Data transaksi penjualan dari aplikasi kasir APOS belum dimanfaatkan secara optimal.
+3. Data transaksi penjualan dari APOS belum dimanfaatkan secara optimal.
 4. Pemantauan tren kuliner dan harga bahan pokok belum dilakukan secara rutin.
-5. Pemilik UMKM membutuhkan informasi penjualan dan rekomendasi bisnis yang lebih mudah dipahami.
+5. Pemilik UMKM membutuhkan informasi penjualan dan rekomendasi bisnis yang mudah dipahami.
 
 ### 1.2 Solusi
 
-Mengembangkan aplikasi web yang mengolah data historis penjualan, sisa stok fisik, dan matriks resep untuk menghasilkan prediksi penjualan serta rekomendasi kebutuhan pembelian bahan baku.
-
-Selain itu, sistem memanfaatkan Gemini AI dengan Search Grounding untuk memperoleh informasi tren harga komoditas dan tren kuliner. Hasil analisis tersebut dirangkum menjadi Executive AI Summary yang ditampilkan pada dashboard Owner.
+Aplikasi web yang mengolah data historis penjualan, sisa stok fisik, dan matriks resep untuk menghasilkan prediksi penjualan serta rekomendasi pembelian bahan baku. Sistem juga memakai Gemini AI dengan Search Grounding untuk tren harga komoditas dan tren kuliner, lalu merangkumnya menjadi Executive AI Summary di dashboard Owner.
 
 ## 2. Target Pengguna dan Hak Akses
 
-Aplikasi memiliki dua kelompok pengguna utama.
+Aplikasi memiliki dua role pengguna. Cron Job bukan role pengguna, melainkan proses internal yang divalidasi lewat `CRON_SECRET`.
 
 | Role Pengguna | Role Teknis | Tanggung Jawab |
 |---|---|---|
-| Owner | `owner` | Memantau omzet, grafik penjualan, hasil forecasting, tren harga bahan pokok, tren kuliner, dan ringkasan eksekutif AI. |
-| Tim Dapur/Admin | `kitchen_staff` | Menginput sisa stok fisik bahan baku dan melihat rekomendasi daftar belanja harian. |
+| Owner | `owner` | Memantau omzet, penjualan, forecasting, tren, dan ringkasan AI. Mengunggah laporan APOS. Dapat juga melihat inventory dan daftar belanja |
+| Tim Dapur/Admin | `kitchen_staff` | Menginput sisa stok fisik, melihat status stok, serta melihat dan mencentang daftar belanja |
 
-**Catatan:** Admin dan Kasir tidak dipisahkan menjadi role pengguna yang berbeda. Keduanya termasuk dalam kelompok pengelola operasional. Hak akses pengunggahan laporan APOS perlu disesuaikan dengan konfigurasi akses yang diterapkan pada aplikasi.
+Admin dan Kasir tidak dipisahkan menjadi role tersendiri. Upload laporan APOS hanya untuk `owner`, sesuai API Contract.
+
+| Endpoint | owner | kitchen_staff | Cron |
+|---|---|---|---|
+| `/api/auth/login` | publik | publik | – |
+| `/api/auth/logout` | ya | ya | – |
+| `/api/sales`, `/api/sales/upload` | ya | tidak (403) | – |
+| `/api/inventory` (GET, POST) | ya | ya | – |
+| `/api/forecasting`, `/api/trends` | ya | tidak (403) | – |
+| `/api/shopping`, `/api/shopping/[id]` | ya | ya | – |
+| `/api/cron/daily-processing` | – | – | ya (`CRON_SECRET`) |
+
+Pengaturan menu berdasarkan role di tampilan tidak menggantikan pemeriksaan hak akses di sisi server. Setiap route API tetap memeriksa role.
 
 ## 3. Fitur Utama Aplikasi
 
-| Fitur | Deskripsi |
-|---|---|
-| Upload Center | Mengunggah laporan penjualan APOS dalam format CSV/XLSX. |
-| CSV Validator | Memvalidasi format, struktur, dan isi file sebelum data disimpan. |
-| Sales Dashboard | Menampilkan informasi omzet dan tren penjualan. |
-| Sales Forecasting | Memprediksi jumlah porsi penjualan setiap menu untuk H+1 sampai H+7. |
-| BOM Calculation | Menghitung kebutuhan bahan baku berdasarkan jumlah prediksi porsi dan takaran resep dalam satuan gram. |
-| Inventory Input | Memasukkan sisa stok fisik bahan baku sebelum toko tutup. |
-| Shopping Recommendation | Menghasilkan rekomendasi pembelian bahan baku setelah kebutuhan produksi dikurangi sisa stok. |
-| Market Price Insights | Menampilkan informasi tren harga komoditas bahan pokok dari sumber publik melalui Gemini AI Search Grounding. |
-| Food Trend Insights | Menampilkan informasi tren kuliner yang sedang berkembang. |
-| Executive AI Summary | Menggabungkan hasil analisis penjualan, tren harga, dan tren kuliner menjadi ringkasan eksekutif untuk Owner. |
-
-### 3.1 Fitur Berdasarkan Role
-
-**Owner**
-
-| Fitur | Fungsi |
-|---|---|
-| Executive Dashboard | Melihat ringkasan kondisi bisnis dan informasi utama. |
-| Sales Summary | Melihat ringkasan omzet dan penjualan. |
-| Sales Chart | Memantau grafik penjualan hingga tujuh hari. |
-| Sales Forecasting | Melihat prediksi jumlah porsi penjualan per menu. |
-| Market Trends | Melihat tren harga komoditas dan tren kuliner. |
-| AI Executive Summary | Membaca ringkasan analisis dan rekomendasi bisnis. |
-| Profile | Melihat dan mengelola informasi profil pengguna. |
-
-**Tim Dapur/Admin**
-
-| Fitur | Fungsi |
-|---|---|
-| Inventory Input | Menginput sisa stok fisik bahan baku sebelum toko tutup. |
-| Stock Status | Melihat informasi stok bahan baku yang tersedia. |
-| Shopping List | Melihat rekomendasi pembelian bahan baku untuk kebutuhan hari berikutnya. |
-| Ingredient Detail | Melihat rincian kebutuhan dan kuantitas pembelian setiap bahan. |
-| Profile | Melihat dan mengelola informasi profil pengguna. |
+| Fitur | Deskripsi | Role |
+|---|---|---|
+| Upload Center | Unggah laporan APOS CSV/XLSX (maks. 5 MB). File ganda dibalas 409, format rusak atau menu tidak ditemukan dibalas 422 | owner |
+| Sales Dashboard | Omzet, grafik, dan tren penjualan. Disusun dari data sales, forecasting, shopping, dan trends (tidak ada endpoint dashboard khusus) | owner |
+| Sales Forecasting | Prediksi porsi per menu untuk H+1 sampai H+7 | owner |
+| Market Trends | Tren harga komoditas dan tren kuliner lewat Gemini AI Search Grounding, plus tombol refresh tren (menunggu keputusan tim) | owner |
+| Executive AI Summary | Ringkasan analisis penjualan, harga, dan tren | owner |
+| Inventory Input dan Stock Status | Input sisa stok fisik, status `habis`, `menipis`, `aman` | owner, kitchen_staff |
+| Shopping List dan Ingredient Detail | Rekomendasi belanja hasil BOM dikurangi stok, rincian perhitungan, dan checklist pembelian | owner, kitchen_staff |
+| Profile | Melihat informasi profil. Tidak ada endpoint ubah profil, data diambil dari respons login | semua |
 
 ## 4. Teknologi yang Digunakan
 
 | Teknologi | Fungsi | Bagian |
 |---|---|---|
-| Next.js | Framework utama untuk membangun aplikasi web dan Route Handler API. | Frontend & API |
-| React | Membangun antarmuka aplikasi menggunakan komponen. | Frontend |
-| TypeScript | Menambahkan sistem tipe data agar kode lebih terstruktur dan mengurangi kesalahan tipe. | Frontend & API |
-| Tailwind CSS | Mengatur tampilan dan responsivitas antarmuka. | Frontend |
-| shadcn/ui | Menyediakan komponen antarmuka yang dapat disesuaikan. | Frontend |
-| Iconify | Menyediakan ikon untuk kebutuhan antarmuka. | Frontend |
-| Supabase PostgreSQL | Menyimpan data pengguna, penjualan, bahan baku, stok, rekomendasi belanja, dan hasil analisis. | Database |
-| Supabase Client | Menghubungkan aplikasi dengan layanan Supabase. | Integrasi |
-| REST API | Menjadi penghubung pertukaran data antara antarmuka, database, dan layanan pemrosesan. | API |
-| Gemini AI | Membantu analisis tren harga, tren kuliner, dan pembuatan ringkasan eksekutif. | AI Engineering |
-| Python | Digunakan untuk pengembangan dan pemrosesan model forecasting. | Data Science |
-| Prophet / SARIMA | Metode yang direncanakan untuk memprediksi penjualan berdasarkan data historis. | Data Science |
-| Vercel | Menjadi platform deployment aplikasi web dan serverless API. | Deployment |
-| Git & GitHub | Mengelola versi kode dan kolaborasi tim. | Development |
+| Next.js, React, TypeScript | Aplikasi web, komponen, dan Route Handler API | Frontend & API |
+| Tailwind CSS, shadcn/ui, Iconify | Tampilan, komponen UI, dan ikon | Frontend |
+| Supabase PostgreSQL | Menyimpan data pengguna, penjualan, bahan baku, stok, rekomendasi belanja, hasil analisis | Database |
+| Supabase Auth dan Client | Autentikasi dan koneksi. Role disimpan di tabel `profiles` | Integrasi |
+| REST API | Pertukaran data antara antarmuka, database, dan layanan pemrosesan | API |
+| Gemini AI | Analisis tren harga, tren kuliner, dan ringkasan eksekutif | AI Engineering |
+| Python, Prophet / SARIMA | Pengembangan dan pemrosesan model forecasting | Data Science |
+| Vercel | Deployment aplikasi web dan serverless API | Deployment |
+| Git & GitHub | Pengelolaan versi dan kolaborasi tim | Development |
 
 ## 5. Arsitektur dan Alur Kerja Sistem
 
-Aplikasi menghubungkan Next.js sebagai aplikasi web dan lapisan API, Supabase PostgreSQL sebagai penyimpanan data, serta engine Data Science dan AI Engineering untuk mengolah data.
+Next.js berperan sebagai aplikasi web sekaligus lapisan API. Supabase PostgreSQL menyimpan data. Hasil Data Science dan AI Engineering disimpan Backend ke tabel sesuai ERD.
 
 ### 5.1 Alur Penggunaan Utama
 
-1. Owner/Kasir mengunggah laporan penjualan APOS dalam format CSV/XLSX.
-2. Tim Dapur menginput sisa stok fisik bahan baku melalui HP sebelum toko tutup, sekitar pukul 22.00 WIB.
-3. Sistem memvalidasi file CSV. Jika tidak valid, pengguna mendapatkan pesan kesalahan dan diminta mengunggah ulang.
-4. Data penjualan dan sisa stok yang valid disimpan ke Supabase PostgreSQL.
-5. Nightly Pipeline dijalankan secara otomatis sekitar pukul 22.30 WIB.
-6. Engine Data Science memproses forecasting penjualan dan perhitungan kebutuhan bahan baku menggunakan BOM.
-7. Engine AI Engineering mengambil informasi tren harga dan tren kuliner melalui Gemini AI Search Grounding.
-8. Executive AI Summary Aggregator menggabungkan hasil analisis untuk menghasilkan ringkasan eksekutif.
-9. Hasil pemrosesan disimpan ke database dan diakses melalui REST API.
-10. Sekitar pukul 04.00 WIB, Tim Dapur membuka daftar belanja pasar melalui HP, sedangkan Owner melihat dashboard BI melalui laptop atau tablet.
+1. Owner mengunggah laporan penjualan APOS (CSV/XLSX).
+2. Tim Dapur menginput sisa stok fisik lewat HP sebelum toko tutup, sekitar 22.00 WIB.
+3. Sistem memvalidasi file. Jika tidak valid, pengguna mendapat pesan kesalahan dan diminta mengunggah ulang.
+4. Data valid disimpan ke Supabase.
+5. Proses harian (cron) berjalan otomatis, usulan sekitar 22.30 WIB.
+6. Forecasting dan perhitungan kebutuhan bahan dengan BOM diproses.
+7. Tren harga dan tren kuliner diambil lewat Gemini, lalu Executive AI Summary dibuat.
+8. Hasil disimpan ke database dan diakses lewat REST API.
+9. Sekitar 04.00 WIB, Tim Dapur membuka daftar belanja di HP, dan Owner melihat dashboard di laptop atau tablet.
 
 ### 5.2 Alur Pemrosesan Data
 
-**A. Jalur Forecasting dan Perhitungan Bahan Baku**
+**A. Forecasting dan kebutuhan bahan baku:** baca penjualan dan stok → pilih model sesuai panjang riwayat → prediksi H+1 sampai H+7 → kalikan dengan takaran BOM (gram) → kurangi sisa stok → bulatkan ke satuan beli (Kg, Pack, Pcs) → simpan.
 
-1. Membaca data historis penjualan dari database.
-2. Membersihkan dan mengolah data transaksi.
-3. Memprediksi jumlah porsi penjualan setiap menu untuk H+1 sampai H+7.
-4. Mengalikan hasil prediksi dengan matriks resep BOM dalam satuan gram.
-5. Membaca data sisa stok fisik dari input harian.
-6. Mengurangi kebutuhan bahan baku dengan sisa stok yang tersedia.
-7. Mengonversi hasil kebutuhan bersih ke satuan pembelian pasar seperti Kg, Pack, atau Pcs.
-8. Menyimpan hasil rekomendasi pembelian ke database.
+```text
+Total Kebutuhan BOM = Prediksi Porsi × Takaran per Porsi
+Kebutuhan Bersih    = Total Kebutuhan BOM − Sisa Stok Fisik
+```
 
-Rumus dasar:
+Jika kebutuhan bersih negatif, jumlah pembelian ditetapkan nol.
 
-**Kebutuhan Bersih = Total Kebutuhan BOM − Sisa Stok Fisik**
+**B. AI Engineering:** ambil harga komoditas dan tren kuliner → validasi respons agar sesuai struktur JSON → simpan beserta sumber dan waktu pembaruan → buat ringkasan eksekutif satu sampai dua paragraf. Informasi berasal dari sumber publik dan tidak selalu real-time, jadi sumber dan waktu pembaruan harus ditampilkan.
 
-Jika hasil perhitungan negatif, kebutuhan pembelian ditetapkan menjadi nol.
+**C. Sembilan tahap cron** (di `cron.service`): (1) validasi `CRON_SECRET`, (2) cek apakah hasil tanggal target sudah ada, (3) baca penjualan dan stok, (4) forecasting, (5) hitung kebutuhan bahan, (6) simpan daftar belanja, (7) ambil dan simpan tren, (8) buat ringkasan eksekutif, (9) kembalikan status tiap tahap dan `fallbacksTriggered`. Jika satu tahap gagal, tahap lain tetap dicoba.
 
-**B. Jalur AI Engineering**
-
-1. Mengambil informasi harga komoditas bahan pokok melalui Gemini AI Search Grounding.
-2. Mengambil informasi tren kuliner yang sedang berkembang.
-3. Memvalidasi hasil respons AI agar sesuai dengan struktur JSON yang dibutuhkan.
-4. Menyimpan informasi tren beserta sumber dan waktu pembaruannya.
-5. Menggabungkan hasil analisis dengan informasi penjualan dan forecasting.
-6. Menghasilkan Executive AI Summary sebanyak satu sampai dua paragraf untuk Owner.
-
-Informasi tren berasal dari sumber publik dan tidak selalu tersedia secara real-time. Karena itu, informasi perlu menampilkan sumber serta waktu pembaruan.
-
-### 5.3 Alur Tampilan Berdasarkan Role
-
-| Pengguna | Perangkat Utama | Informasi yang Ditampilkan |
-|---|---|---|
-| Owner | Laptop/Tablet | Dashboard Executive BI, omzet, grafik penjualan, forecasting tujuh hari, tren harga, tren kuliner, dan Executive AI Summary. |
-| Tim Dapur/Admin | HP | Form input sisa stok, status stok, daftar belanja pasar, dan detail kebutuhan bahan baku. |
-
-## 6. Struktur Folder Proyek
-
-Struktur berikut menggambarkan susunan folder dan file utama pada proyek.
+## 6. Struktur Folder dan Fungsi
 
 ```text
 bakso-lintang/
 │
 ├── app/
-│   ├── (pages)/
-│   │   ├── dashboard/
-│   │   ├── forecasting/
-│   │   ├── inventory/
-│   │   ├── login/
-│   │   ├── profile/
-│   │   ├── sales/
+│   ├── (pages)/                              # halaman pengguna (grup tidak masuk URL)
+│   │   ├── dashboard/page.tsx                # ringkasan bisnis (owner)
+│   │   ├── forbidden/page.tsx                # halaman 403, akses ditolak
+│   │   ├── forecasting/page.tsx              # prediksi penjualan 7 hari (owner)
+│   │   ├── inventory/page.tsx                # stok bahan dan input stok fisik
+│   │   ├── login/page.tsx                    # login pengguna
+│   │   ├── profile/page.tsx                  # profil akun (tampilan saja)
+│   │   ├── sales/page.tsx                    # riwayat penjualan dan upload APOS (owner)
 │   │   ├── shopping/
-│   │   │   └── [id]/
-│   │   └── trends/
+│   │   │   ├── page.tsx                      # daftar belanja
+│   │   │   └── [id]/page.tsx                 # detail item dan perhitungan BOM
+│   │   ├── trends/page.tsx                   # tren harga dan ringkasan eksekutif (owner)
+│   │   └── layout.tsx                        # kerangka area setelah login
 │   │
-│   ├── api/
+│   ├── api/                                  # 10 route.ts untuk 12 endpoint, tipis
 │   │   ├── auth/
-│   │   │   ├── login/
-│   │   │   └── logout/
-│   │   ├── cron/
-│   │   │   └── daily-processing/
-│   │   ├── forecasting/
-│   │   ├── inventory/
+│   │   │   ├── login/route.ts                # POST login
+│   │   │   └── logout/route.ts               # POST logout
+│   │   ├── cron/daily-processing/route.ts    # POST proses harian (CRON_SECRET)
+│   │   ├── forecasting/route.ts              # GET hasil forecasting
+│   │   ├── inventory/route.ts                # GET stok, POST input stok
 │   │   ├── sales/
-│   │   │   └── upload/
+│   │   │   ├── route.ts                      # GET data penjualan
+│   │   │   └── upload/route.ts               # POST upload laporan APOS
 │   │   ├── shopping/
-│   │   │   └── [id]/
-│   │   └── trends/
+│   │   │   ├── route.ts                      # GET daftar belanja
+│   │   │   └── [id]/route.ts                 # GET detail, PATCH checklist beli
+│   │   └── trends/route.ts                   # GET tren dan ringkasan AI
 │   │
-│   ├── profil/
-│   ├── favicon.ico
-│   ├── globals.css
-│   ├── layout.tsx
-│   └── page.tsx
+│   ├── favicon.ico                           # ikon tab browser
+│   ├── globals.css                           # gaya global
+│   ├── layout.tsx                            # layout akar aplikasi
+│   └── page.tsx                              # arahkan ke /login atau /dashboard
 │
-├── components/
-│   ├── dashboard/
-│   ├── forecasting/
-│   ├── inventory/
-│   ├── layout/
-│   ├── profile/
-│   ├── sales/
-│   ├── shared/
-│   ├── shopping/
-│   ├── trends/
-│   └── ui/
+├── components/                               # tampilan saja, data dari hook
+│   ├── dashboard/                            # ringkasan, grafik, bagian dashboard owner dan staf
+│   ├── forecasting/                          # ForecastChart, ForecastSummary, ForecastTable
+│   ├── inventory/                            # StockInputForm, StockStatus, StockTable
+│   ├── layout/                               # header, sidebar, OwnerNavigation, StaffNavigation
+│   ├── profile/                              # ProfileCard, ProfileForm (tampilan saja)
+│   ├── sales/                                # SalesHistory, SalesPreview, SalesUpload
+│   ├── shared/                               # EmptyState, ErrorState, FallbackNotice,
+│   │                                         # LastUpdated, LoadingState, PageHeader,
+│   │                                         # StatCard, StatusBadge
+│   ├── shopping/                             # IngredientDetail, ShoppingItem, ShoppingList,
+│   │                                         # ShoppingSummary
+│   ├── trends/                               # CommodityPriceCard, TrendFoodCard, TrendSummary
+│   └── ui/                                   # komponen dasar shadcn/ui
 │
-├── hooks/
-│   ├── use-mobile.ts
-│   └── use-role.ts
+├── hooks/                                    # satu-satunya jalur ambil data, panggil /api/*
+│   ├── use-api.ts                            # fetch pembungkus envelope, tangani 401 dan 403
+│   ├── use-forecasting.ts                    # data forecasting
+│   ├── use-inventory.ts                      # data stok
+│   ├── use-mobile.ts                         # deteksi layar mobile
+│   ├── use-role.ts                           # role untuk tampilan menu
+│   ├── use-sales.ts                          # data penjualan dan upload
+│   ├── use-shopping.ts                       # data daftar belanja
+│   └── use-trends.ts                         # data tren
 │
 ├── lib/
-│   ├── services/
+│   ├── services/                             # logika bisnis dan query (sisi server)
+│   │   ├── auth.service.ts                   # login, logout, ambil role dari profiles
+│   │   ├── authorization.service.ts          # requireRole, requireCronSecret
+│   │   ├── cron.service.ts                   # atur 9 tahap proses harian
+│   │   ├── forecasting.service.ts            # hasil prediksi dan pemilih model
+│   │   ├── inventory.service.ts              # stok dan status (habis, menipis, aman)
+│   │   ├── purchasing.service.ts             # hitung BOM dan kebutuhan bersih
+│   │   ├── sales.service.ts                  # data penjualan
+│   │   ├── shopping.service.ts               # daftar belanja dan checklist
+│   │   ├── trends.service.ts                 # tren dan ringkasan eksekutif
+│   │   └── upload.service.ts                 # parsing CSV/XLSX, hash, simpan batch
+│   │
 │   ├── supabase/
-│   ├── validations/
-│   ├── constants.ts
-│   ├── mock-data.ts
-│   ├── types.ts
-│   └── utils.ts
+│   │   ├── admin.ts                          # service role, hanya dipakai cron.service
+│   │   ├── client.ts                         # sesi di browser, bukan query data
+│   │   └── server.ts                         # klien server dengan sesi pengguna (RLS)
+│   │
+│   ├── validations/                          # validasi request per area endpoint
+│   │   ├── auth.schema.ts                    # login
+│   │   ├── cron.schema.ts                    # targetDate dan forceRerun
+│   │   ├── forecasting.schema.ts             # query days
+│   │   ├── inventory.schema.ts               # input stok
+│   │   ├── sales.schema.ts                   # filter penjualan dan upload
+│   │   ├── shopping.schema.ts                # status dan isPurchased
+│   │   └── trends.schema.ts                  # query refresh
+│   │
+│   ├── ai.ts                                 # pemanggil Gemini, timeout, dan prompt
+│   ├── api.ts                                # bentuk response sukses/error dan kelas error
+│   ├── constants.ts                          # role, status stok, kode error
+│   ├── mock-data.ts                          # data simulasi sesuai JSON Contract
+│   ├── types.ts                              # tipe sesuai JSON Contract (sumber tunggal)
+│   └── utils.ts                              # fungsi bantu umum
+│
+├── supabase/
+│   ├── migrations/
+│   │   ├── 001_create_tables.sql             # 13 tabel sesuai ERD
+│   │   ├── 002_constraints_indexes.sql       # PK, FK, UK, CHECK role
+│   │   └── 003_rls_policies.sql              # hak akses owner dan kitchen_staff
+│   └── seed.sql                              # menu, bahan baku, resep, akun uji
+│
+├── docs/                                     # dokumen acuan, tanpa kode
+│   ├── api-contract.md                       # API Contract (beku)
+│   ├── JSON-Contract.json                    # JSON Contract (beku)
+│   ├── dokumentasi-erd.md                    # penjelasan ERD
+│   ├── catatan-backend.md                    # keputusan implementasi Backend
+│   ├── catatan-frontend.md                   # catatan implementasi Frontend
+│   ├── rencana-pengujian.md                  # target dan kasus uji
+│   ├── panduan-project.md                    # panduan umum proyek
+│   └── struktur-file-folder.md               # tujuan setiap file dan folder
+│
+├── tests/
+│   ├── api/                                  # uji E1–E25, H1–H5, C1–C13
+│   ├── database/                             # uji D1–D8
+│   ├── services/                             # uji L1–L7, F1–F6
+│   └── ui/                                   # uji I1–I8, C14–C16
 │
 ├── public/
-│   ├── images/
-│   ├── logo/
-│   ├── file.svg
-│   ├── globe.svg
-│   ├── next.svg
-│   ├── vercel.svg
-│   └── window.svg
+│   ├── assets/                               # gambar dan logo aplikasi
+│   └── file.svg, globe.svg, next.svg, vercel.svg, window.svg   # aset bawaan Next.js
 │
-├── .env.local
-├── .gitignore
-├── AGENTS.md
-├── components.json
-├── eslint.config.mjs
-├── next-env.d.ts
-├── next.config.ts
-├── package.json
-├── package-lock.json
-├── README.md
-├── Project.md
-├── struktur-project.txt
-├── struktur-proyek.txt
-└── tsconfig.json
+├── proxy.ts                                  # penjaga sesi halaman (di root, bukan di app/)
+├── .env.example                              # nama variabel tanpa nilai (di-commit)
+├── .env.local                                # rahasia lokal (tidak di-commit)
+├── .gitignore                                # daftar yang tidak di-commit
+├── AGENTS.md                                 # panduan kerja untuk agen AI
+├── components.json                           # konfigurasi shadcn/ui
+├── eslint.config.mjs                         # konfigurasi ESLint
+├── next-env.d.ts                             # deklarasi tipe Next.js
+├── next.config.ts                            # konfigurasi Next.js
+├── package.json, package-lock.json           # dependency, skrip, dan penguncian versi
+├── postcss.config.mjs                        # PostCSS untuk Tailwind (@tailwindcss/postcss)
+├── Project.md                                # dokumen ini
+├── README.md                                 # pengantar proyek dan cara menjalankan
+└── tsconfig.json                             # konfigurasi TypeScript
 ```
 
-## 7. Penjelasan Folder dan File
+### 6.1 Catatan Penting Struktur
 
-### 7.1 Folder `app/`
-
-Folder utama Next.js App Router yang mengatur halaman aplikasi, layout, dan endpoint API.
-
-| Folder/File | Fungsi | Bagian |
-|---|---|---|
-| `app/(pages)/` | Mengelompokkan halaman aplikasi berdasarkan fitur tanpa menambahkan segmen URL dari nama folder grup. | Frontend |
-| `dashboard/page.tsx` | Halaman dashboard utama untuk menampilkan ringkasan bisnis. | Frontend |
-| `forecasting/page.tsx` | Halaman informasi hasil prediksi penjualan. | Frontend |
-| `inventory/page.tsx` | Halaman input dan pemantauan sisa stok. | Frontend |
-| `login/page.tsx` | Halaman autentikasi pengguna. | Frontend |
-| `profile/page.tsx` | Halaman profil pengguna. | Frontend |
-| `sales/page.tsx` | Halaman riwayat dan pengelolaan data penjualan. | Frontend |
-| `shopping/page.tsx` | Halaman daftar rekomendasi belanja. | Frontend |
-| `shopping/[id]/page.tsx` | Halaman detail rekomendasi belanja berdasarkan ID. | Frontend |
-| `trends/page.tsx` | Halaman informasi tren harga dan tren kuliner. | Frontend |
-| `app/api/` | Mengelola endpoint API menggunakan Next.js Route Handler. | API |
-| `api/auth/login/route.ts` | Menangani proses login. | API |
-| `api/auth/logout/route.ts` | Menangani proses logout. | API |
-| `api/cron/daily-processing/route.ts` | Endpoint untuk menjalankan proses harian otomatis. | API |
-| `api/forecasting/route.ts` | Menangani permintaan data forecasting. | API |
-| `api/inventory/route.ts` | Menangani data input dan pemantauan stok. | API |
-| `api/sales/route.ts` | Menangani data penjualan. | API |
-| `api/sales/upload/route.ts` | Menerima dan memproses file penjualan APOS. | API |
-| `api/shopping/route.ts` | Menangani data rekomendasi belanja. | API |
-| `api/shopping/[id]/route.ts` | Menangani detail rekomendasi belanja berdasarkan ID. | API |
-| `api/trends/route.ts` | Menangani data tren harga dan tren kuliner. | API |
-| `app/profil/` | Folder halaman profil dengan penamaan bahasa Indonesia. Perlu diperiksa apakah masih digunakan atau merupakan duplikasi dari `profile/`. | Frontend |
-| `favicon.ico` | Ikon aplikasi pada tab browser. | Frontend |
-| `globals.css` | Pengaturan CSS global aplikasi. | Frontend |
-| `layout.tsx` | Layout utama yang membungkus seluruh halaman. | Frontend |
-| `page.tsx` | Halaman utama atau entry point aplikasi. | Frontend |
-
-### 7.2 Folder `components/`
-
-Berisi komponen antarmuka yang dapat digunakan kembali pada berbagai halaman.
-
-| Folder/File | Fungsi | Bagian |
-|---|---|---|
-| `dashboard/` | Komponen dashboard dan ringkasan bisnis. | Frontend |
-| `AIExecutiveSummary.tsx` | Menampilkan ringkasan eksekutif hasil analisis AI. | Frontend |
-| `OwnerDashboard.tsx` | Menyusun tampilan dashboard Owner. | Frontend |
-| `SalesChart.tsx` | Menampilkan grafik penjualan. | Frontend |
-| `SalesSummary.tsx` | Menampilkan ringkasan penjualan. | Frontend |
-| `StaffDashboard.tsx` | Menyusun tampilan dashboard Tim Dapur/Admin. | Frontend |
-| `forecasting/` | Komponen visualisasi forecasting. | Frontend |
-| `ForecastChart.tsx` | Menampilkan grafik hasil prediksi. | Frontend |
-| `ForecastSummary.tsx` | Menampilkan ringkasan hasil forecasting. | Frontend |
-| `ForecastTable.tsx` | Menampilkan data prediksi dalam bentuk tabel. | Frontend |
-| `inventory/` | Komponen pengelolaan stok bahan baku. | Frontend |
-| `StockInputForm.tsx` | Form input sisa stok fisik. | Frontend |
-| `StockStatus.tsx` | Menampilkan status stok bahan baku. | Frontend |
-| `StockTable.tsx` | Menampilkan data stok dalam bentuk tabel. | Frontend |
-| `layout/` | Komponen navigasi dan kerangka tampilan aplikasi. | Frontend |
-| `header.tsx` | Bagian header aplikasi. | Frontend |
-| `ownerNavigation.tsx` | Navigasi untuk Owner. | Frontend |
-| `sidebar.tsx` | Komponen sidebar aplikasi. | Frontend |
-| `StaffNavigation.tsx` | Navigasi untuk Tim Dapur/Admin. | Frontend |
-| `stafNavigation.tsx` | File navigasi dengan penamaan berbeda; perlu diperiksa apakah duplikat dari `StaffNavigation.tsx`. | Frontend |
-| `profile/` | Komponen pengelolaan profil pengguna. | Frontend |
-| `ProfileCard.tsx` | Menampilkan informasi profil. | Frontend |
-| `ProfileForm.tsx` | Form pengubahan informasi profil. | Frontend |
-| `sales/` | Komponen pengelolaan dan tampilan penjualan. | Frontend |
-| `SalesHistory.tsx` | Menampilkan riwayat penjualan. | Frontend |
-| `SalesPreview.tsx` | Menampilkan pratinjau data penjualan sebelum diproses. | Frontend |
-| `SalesUpload.tsx` | Menyediakan antarmuka pengunggahan file penjualan. | Frontend |
-| `shared/` | Komponen umum yang digunakan oleh beberapa halaman. | Frontend |
-| `EmptyState.tsx` | Menampilkan kondisi ketika belum ada data. | Frontend |
-| `PageHeader.tsx` | Menampilkan judul dan informasi halaman. | Frontend |
-| `StatCard.tsx` | Menampilkan informasi statistik dalam bentuk kartu. | Frontend |
-| `StatusBadge.tsx` | Menampilkan label status data. | Frontend |
-| `shopping/` | Komponen rekomendasi pembelian bahan baku. | Frontend |
-| `IngredientDetail.tsx` | Menampilkan rincian kebutuhan bahan baku. | Frontend |
-| `ShoppingItem.tsx` | Menampilkan satu item rekomendasi belanja. | Frontend |
-| `ShoppingList.tsx` | Menampilkan daftar pembelian bahan baku. | Frontend |
-| `ShoppingSummary.tsx` | Menampilkan ringkasan rekomendasi belanja. | Frontend |
-| `trends/` | Komponen informasi tren pasar. | Frontend |
-| `CommodityPriceCard.tsx` | Menampilkan informasi harga komoditas. | Frontend |
-| `TrendFoodCard.tsx` | Menampilkan informasi tren kuliner. | Frontend |
-| `TrendSummary.tsx` | Menampilkan ringkasan tren pasar. | Frontend |
-| `ui/` | Komponen dasar antarmuka yang digunakan kembali. | Frontend |
-| `button.tsx` | Komponen tombol. | Frontend |
-| `card.tsx` | Komponen kartu. | Frontend |
-| `checkbox.tsx` | Komponen kotak pilihan. | Frontend |
-| `input.tsx` | Komponen input. | Frontend |
-| `separator.tsx` | Komponen pemisah elemen. | Frontend |
-| `sheet.tsx` | Komponen panel atau drawer. | Frontend |
-| `sidebar.tsx` | Komponen dasar sidebar. | Frontend |
-| `skeleton.tsx` | Placeholder ketika data sedang dimuat. | Frontend |
-| `table.tsx` | Komponen tabel. | Frontend |
-| `tooltip.tsx` | Komponen informasi tambahan saat elemen diarahkan atau disentuh. | Frontend |
-
-### 7.3 Folder `hooks/`
-
-Berisi custom React Hooks untuk mengelola logika antarmuka.
-
-| File | Fungsi | Bagian |
-|---|---|---|
-| `use-mobile.ts` | Membantu mendeteksi kondisi layar mobile untuk menyesuaikan tampilan. | Frontend |
-| `use-role.ts` | Membantu membaca atau mengelola informasi role pengguna untuk kebutuhan tampilan. | Frontend |
-
-**Catatan:** Pengaturan tampilan berdasarkan role tidak menggantikan pemeriksaan hak akses pada sisi server/API.
-
-### 7.4 Folder `lib/`
-
-Berisi layanan pendukung aplikasi, integrasi database, validasi, tipe data, dan fungsi utilitas.
-
-#### A. `lib/services/`
-
-Berisi fungsi layanan untuk menghubungkan halaman dan komponen dengan endpoint API.
-
-| File | Fungsi | Bagian |
-|---|---|---|
-| `forecasting.service.ts` | Mengelola permintaan dan pengambilan data forecasting. | Frontend/API Integration |
-| `inventory.service.ts` | Mengelola permintaan data stok dan input stok. | Frontend/API Integration |
-| `sales.service.ts` | Mengelola data penjualan dan proses pengunggahan. | Frontend/API Integration |
-| `shopping.service.ts` | Mengelola data rekomendasi belanja. | Frontend/API Integration |
-| `trends.service.ts` | Mengelola data tren harga dan tren kuliner. | Frontend/API Integration |
-
-#### B. `lib/supabase/`
-
-Berisi konfigurasi koneksi aplikasi dengan Supabase.
-
-| File | Fungsi | Bagian |
-|---|---|---|
-| `client.ts` | Membuat client Supabase untuk kebutuhan akses dari sisi browser. | Integrasi |
-| `server.ts` | Membuat client Supabase untuk kebutuhan akses dari sisi server. | Integrasi |
-
-#### C. `lib/validations/`
-
-Berisi aturan validasi data sebelum diproses.
-
-| File | Fungsi | Bagian |
-|---|---|---|
-| `inventory.schema.ts` | Mendefinisikan aturan validasi input stok. | Validasi |
-| `sales.schema.ts` | Mendefinisikan aturan validasi data penjualan. | Validasi |
-
-#### D. File Utama dalam `lib/`
-
-| File | Fungsi | Bagian |
-|---|---|---|
-| `constants.ts` | Menyimpan konstanta yang digunakan di berbagai bagian aplikasi. | Frontend/API |
-| `mock-data.ts` | Menyimpan data simulasi untuk pengembangan dan pengujian tampilan sebelum menggunakan data API sebenarnya. | Frontend |
-| `types.ts` | Mendefinisikan tipe data dan struktur objek yang digunakan aplikasi. | Frontend/API |
-| `utils.ts` | Menyimpan fungsi utilitas umum yang dapat digunakan kembali. | Frontend/API |
-
-**Catatan:** `mock-data.ts` dapat dipertahankan selama tahap pengembangan. Setelah integrasi API selesai, halaman yang sudah menggunakan data asli sebaiknya tidak lagi bergantung pada data simulasi.
-
-### 7.5 Folder `public/`
-
-Berisi aset statis yang dapat diakses oleh aplikasi.
-
-| Folder/File | Fungsi | Bagian |
-|---|---|---|
-| `images/` | Menyimpan gambar untuk kebutuhan tampilan aplikasi. | Frontend |
-| `logo/` | Menyimpan logo aplikasi. | Frontend |
-| `file.svg` | Aset ikon bawaan Next.js. | Frontend |
-| `globe.svg` | Aset ikon bawaan Next.js. | Frontend |
-| `next.svg` | Aset logo Next.js. | Frontend |
-| `vercel.svg` | Aset logo Vercel. | Frontend |
-| `window.svg` | Aset ikon bawaan Next.js. | Frontend |
-
-Aset bawaan dapat dihapus apabila sudah tidak digunakan oleh halaman atau komponen.
-
-### 7.6 File Konfigurasi pada Root
-
-| File | Fungsi |
+| Topik | Catatan |
 |---|---|
-| `.env.local` | Menyimpan konfigurasi environment dan kredensial layanan yang digunakan aplikasi. |
-| `.gitignore` | Menentukan file dan folder yang tidak perlu dimasukkan ke Git. |
-| `AGENTS.md` | Berisi instruksi atau panduan kerja untuk pengembangan proyek. |
-| `components.json` | Konfigurasi komponen shadcn/ui. |
-| `eslint.config.mjs` | Konfigurasi ESLint untuk memeriksa kualitas kode. |
-| `next-env.d.ts` | Deklarasi tipe yang digunakan Next.js dan TypeScript. |
-| `next.config.ts` | Konfigurasi aplikasi Next.js. |
-| `package.json` | Menyimpan informasi proyek, daftar dependency, dan perintah yang tersedia. |
-| `package-lock.json` | Mengunci versi dependency agar instalasi konsisten. |
-| `README.md` | Dokumentasi pengantar proyek yang ditampilkan secara otomatis oleh GitHub. |
-| `Project.md` | Dokumentasi lengkap mengenai deskripsi, arsitektur, struktur folder, dan cara kerja proyek. |
-| `struktur-project.txt` | Dokumentasi struktur direktori proyek. |
-| `struktur-proyek.txt` | File struktur direktori lainnya; perlu diperiksa apakah isinya duplikat. |
-| `tsconfig.json` | Konfigurasi compiler TypeScript. |
+| Endpoint | Tepat 12 endpoint pada 10 `route.ts`, tanpa tambahan. `/api/shopping` hanya GET karena daftar belanja dibuat oleh cron |
+| `proxy.ts` | Harus di root. Hanya mengecek ada tidaknya sesi untuk halaman. Matcher mengecualikan `/login`, `/api/auth/login`, dan `/api/cron/daily-processing`. Role diperiksa di route lewat `authorization.service` |
+| `lib/services/` | Logika sisi server, dipanggil oleh `route.ts`, bukan oleh halaman atau komponen. Service tidak menerima objek `Request` dan `Response`. Klien Supabase dikirim sebagai argumen: route memberi klien sesi, `cron.service` memberi klien admin |
+| `lib/supabase/admin.ts` | Hanya diimpor oleh `cron.service`. Jangan dipakai di route pengguna atau sisi klien |
+| Kode error | `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `VALIDATION_ERROR` (400/422), `INTERNAL_ERROR` (500) |
+| Grafik dashboard | `PaymentMethodChart.tsx` dan `SalesChannelChart.tsx` tidak punya sumber data di ERD maupun contract. Jangan menambah field atau endpoint untuk keduanya. Hapus, atau pakai data mock saja dan jangan tampil di halaman final |
+| Penamaan | Seragamkan `OwnerNavigation.tsx` dan `StaffNavigation.tsx`. Di Windows ganti nama lewat `git mv` dua langkah |
+| Master data | Menu, bahan baku, dan resep tidak punya endpoint. Diisi lewat `seed.sql` atau Supabase langsung |
+| `tests/` | Tambahkan `.gitkeep` di subfolder yang masih kosong |
+| `public/` | Aset bawaan Next.js aman dihapus bila tidak dipakai |
 
-## 8. Catatan Folder dan File yang Dihasilkan Otomatis
+## 7. Folder dan File yang Dihasilkan Otomatis
 
-### 8.1 Folder `.next/`
-
-`.next/` merupakan folder hasil proses build dan development Next.js.
-
-Folder ini berisi hasil kompilasi, cache, file server, dan informasi build aplikasi.
-
-**Ketentuan:**
-- Tidak perlu mengubah isi folder secara manual.
-- Tidak perlu dimasukkan ke repositori Git.
-- Dapat dibuat ulang ketika menjalankan aplikasi.
-- Jika terjadi masalah cache, folder ini dapat dihapus lalu aplikasi dijalankan kembali.
-
-### 8.2 Folder `node_modules/`
-
-`node_modules/` berisi seluruh package dan dependency yang diperlukan proyek.
-
-Folder ini dibuat ketika menjalankan instalasi dependency menggunakan npm.
-
-**Ketentuan:**
-- Tidak perlu mengubah isi package secara manual.
-- Tidak perlu diunggah ke GitHub.
-- Dependency proyek tercatat di `package.json` dan `package-lock.json`.
-- Dapat dibuat ulang dengan menjalankan `npm install`.
-
-### 8.3 File `.env.local`
-
-File ini menyimpan konfigurasi environment, misalnya URL Supabase dan API key.
-
-**Ketentuan keamanan:**
-- Jangan mengunggah `.env.local` ke GitHub.
-- Jangan menuliskan API key atau password secara langsung di dalam kode.
-- Siapkan environment variable yang sesuai pada Vercel ketika deployment.
-- Pisahkan variabel publik dan rahasia server. Jangan menggunakan awalan `NEXT_PUBLIC_` untuk secret.
-
-## 9. Hubungan Antarfolder dan Sistem
-
-Setiap folder memiliki tanggung jawab berbeda, tetapi saling terhubung untuk menjalankan aplikasi.
-
-### 9.1 Hubungan Komponen Frontend
-
-1. Pengguna membuka halaman melalui folder `app/(pages)/`.
-2. Halaman memanggil komponen dari folder `components/`.
-3. Komponen menggunakan custom hooks dari folder `hooks/` jika dibutuhkan.
-4. Halaman atau komponen mengambil data melalui layanan di `lib/services/`.
-5. Layanan mengirim permintaan ke endpoint di `app/api/`.
-6. API memproses permintaan dan mengakses Supabase melalui konfigurasi di `lib/supabase/`.
-7. Data dikembalikan ke halaman untuk ditampilkan kepada pengguna.
-
-### 9.2 Hubungan Data dan Validasi
-
-| Komponen | Hubungan |
+| Item | Keterangan |
 |---|---|
-| `app/(pages)/` | Menampilkan halaman aplikasi. |
-| `components/` | Menyediakan komponen visual untuk halaman. |
-| `hooks/` | Menyediakan logika antarmuka yang dapat digunakan kembali. |
-| `lib/services/` | Menghubungkan antarmuka dengan endpoint API. |
-| `app/api/` | Menangani permintaan, validasi, dan proses data di sisi server. |
-| `lib/validations/` | Menyediakan aturan validasi data. |
-| `lib/supabase/` | Menyediakan koneksi ke database Supabase. |
-| `lib/types.ts` | Menjaga konsistensi tipe dan struktur data. |
-| `lib/mock-data.ts` | Menyediakan data simulasi selama pengembangan. |
-| `public/` | Menyediakan aset statis untuk antarmuka. |
+| `.next/` | Hasil build dan development. Tidak diubah manual dan tidak di-commit. Jika ada masalah cache, hapus lalu jalankan ulang |
+| `node_modules/` | Seluruh dependency. Tidak di-commit. Dibuat ulang dengan `npm install` |
+| `.env.local` | Kredensial lokal. Tidak di-commit |
 
-### 9.3 Gambaran Arsitektur
+### 7.1 Variabel Lingkungan
+
+| Variabel | Fungsi | Dipakai Oleh |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Alamat proyek Supabase | Klien dan server |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Kunci publik Supabase | Klien dan server |
+| `SUPABASE_SERVICE_ROLE_KEY` | Kunci admin, **rahasia** | `lib/supabase/admin.ts` (cron saja) |
+| `CRON_SECRET` | Rahasia pemanggil cron, **rahasia** | `requireCronSecret` |
+| `GEMINI_API_KEY` | Kunci layanan AI, **rahasia** | `lib/ai.ts` |
+
+Ketentuan keamanan:
+- Jangan mengunggah `.env.local` ke GitHub dan jangan menuliskan kunci di dalam kode.
+- Variabel rahasia tidak boleh berawalan `NEXT_PUBLIC_` dan tidak boleh dipakai di kode sisi klien.
+- Siapkan variabel yang sama di Vercel saat deployment.
+- Server harus di-restart setelah `.env.local` diubah.
+
+## 8. Hubungan Antarfolder dan Sistem
+
+Alur satu arah, lapisan tidak boleh melompat:
+
+```text
+Halaman → Komponen → Hook → API Route → Service → Supabase
+```
+
+| Lapisan | Boleh Memanggil | Tidak Boleh Memanggil |
+|---|---|---|
+| `page.tsx` | Komponen, hook | `lib/services`, Supabase |
+| Komponen | Hook, komponen lain | `fetch` langsung, `lib/services`, Supabase |
+| Hook | `/api/*` lewat `use-api` | `lib/services`, Supabase |
+| `route.ts` | `lib/api`, `lib/validations`, `lib/services`, `authorization.service` | Query Supabase langsung |
+| `lib/services` | `lib/supabase`, `lib/ai`, service lain | Objek `Request` dan `Response` |
+| `lib/supabase/admin.ts` | Hanya `cron.service` | Route pengguna atau sisi klien |
+
+Urutan kerja di setiap `route.ts`: cek akses, validasi request, panggil service, bungkus response.
 
 ```text
 USER
  │
  ▼
-NEXT.JS FRONTEND
-(app/ + components/)
+NEXT.JS FRONTEND (app/(pages)/ + components/)
  │
  ▼
-SERVICE LAYER
-(lib/services/)
+HOOKS (hooks/, use-api)
  │
  ▼
-REST API
-(app/api/)
+REST API (app/api/)  ◄── proxy.ts menjaga sesi halaman
+ │
+ ▼
+SERVICES (lib/services/)
  │
  ├───────────────┐
  ▼               ▼
-SUPABASE       EXTERNAL AI
-POSTGRESQL     GEMINI API
- │               │
- ▼               ▼
-DATA           AI ANALYSIS
- │               │
- └───────┬───────┘
-         ▼
- DATA PROCESSING
- Forecasting + BOM + AI Summary
-         │
-         ▼
- SUPABASE DATABASE
-         │
-         ▼
- NEXT.JS FRONTEND
-         │
-         ▼
- DASHBOARD OWNER
- & DAFTAR BELANJA
- TIM DAPUR
+SUPABASE       GEMINI API
+POSTGRESQL     (lib/ai.ts)
+ ▲
+ │
+CRON (POST /api/cron/daily-processing, CRON_SECRET)
+Forecasting + BOM + Trends + AI Summary → disimpan ke Supabase
 ```
 
-**Catatan:** Model forecasting dan proses BOM merupakan tanggung jawab Data Science. Integrasi dan pengolahan AI merupakan tanggung jawab AI Engineering. Implementasi teknisnya dapat berada pada layanan atau engine terpisah yang terhubung melalui REST API. Diagram ini menunjukkan hubungan logis sistem, bukan berarti semua engine berada di dalam folder Next.js.
+Prophet dan SARIMA berbasis Python, sedangkan API berjalan di Next.js. Tempat forecasting dijalankan (layanan Python terpisah yang dipanggil cron, atau Data Science mengisi hasil langsung ke `forecast_runs` dan `menu_forecasts`) masih menunggu keputusan tim (Catatan Backend B27).
 
-## 10. Jadwal dan Otomatisasi Operasional
+## 9. Jadwal dan Otomatisasi Operasional
+
+Jadwal adalah usulan dan belum final (Catatan Backend B18 sampai B20). Jam dan zona waktu ditetapkan Backend di konfigurasi pemicu, bukan di aplikasi. Tidak ada halaman atau endpoint untuk mengatur jadwal.
 
 | Waktu | Aktivitas | Hasil |
 |---|---|---|
-| Sebelum 22.00 WIB | Owner/Kasir mengunggah laporan APOS dan Tim Dapur menginput sisa stok. | Data penjualan dan stok tersedia. |
-| 22.30 WIB | Nightly Pipeline berjalan otomatis. | Data diproses oleh engine terkait. |
-| Setelah pemrosesan | Forecasting, BOM, rekomendasi belanja, dan analisis AI disimpan. | Hasil pemrosesan tersedia di database. |
-| 04.00 WIB | Tim Dapur dan Owner membuka aplikasi. | Daftar belanja dan dashboard BI tersedia. |
+| Sebelum 22.00 WIB | Owner mengunggah laporan APOS, Tim Dapur menginput sisa stok | Data penjualan dan stok tersedia |
+| 22.30 WIB (usulan) | Cron memanggil `POST /api/cron/daily-processing` | Data diproses |
+| Setelah pemrosesan | Forecasting, BOM, daftar belanja, tren, dan ringkasan AI disimpan | Hasil tersedia di database |
+| 04.00 WIB | Tim Dapur dan Owner membuka aplikasi | Daftar belanja dan dashboard tersedia |
 
-## 11. Penanganan Kondisi Khusus (Fallback)
-
-Sistem perlu menyediakan penanganan ketika terjadi kegagalan proses.
+## 10. Penanganan Kondisi Khusus (Fallback)
 
 | Kondisi | Penanganan |
 |---|---|
-| File CSV rusak atau format tidak sesuai | Sistem menolak file dan menampilkan pesan kesalahan agar pengguna mengunggah ulang. |
-| Data sisa stok tidak diinput | Sistem menggunakan asumsi sisa stok nol agar rekomendasi belanja tetap dapat dihitung, dengan kondisi tersebut perlu ditandai kepada pengguna. |
-| Gemini API mengalami gangguan atau kuota habis | Sistem menggunakan cache data terakhir yang tersedia, maksimal 24 jam, dengan label `Offline Data`. |
-| Informasi AI tidak dapat diverifikasi | Informasi ditandai `Perlu verifikasi` dan tidak ditampilkan sebagai angka pasti. |
-| Data historis penjualan kurang dari 28 hari | Sistem menggunakan Moving Average 7-Hari sebagai alternatif forecasting. |
-| Nightly Pipeline gagal | Sistem menyediakan mekanisme pemrosesan ulang atau pembaruan manual oleh admin. |
-| Data BOM belum tersedia | Sistem memberikan keterangan bahwa resep belum dikonfigurasi. |
+| File CSV/XLSX rusak, menu tidak ditemukan, atau format tidak sesuai | Ditolak dengan 422 `VALIDATION_ERROR` beserta detail baris. File yang sudah pernah diunggah dibalas 409 `CONFLICT` |
+| Sisa stok tidak diinput | Stok dianggap 0 dan `isStockFallbackZero = true`. Antarmuka menandai bahwa angka itu asumsi, bukan stok aktual |
+| Gemini gangguan atau kuota habis | Menampilkan tren dan ringkasan tersimpan terbaru dengan `meta.isFallback = true` dan `fallbackReason` terisi. Data lebih dari 24 jam tetap ditampilkan dengan alasan fallback (menunggu persetujuan tim, B4) |
+| Informasi AI tidak dapat diverifikasi | Ditandai `Perlu verifikasi`, tidak ditampilkan sebagai angka pasti |
+| Riwayat penjualan kurang dari 28 hari | Model otomatis diganti ke Moving Average 7-Hari. `modelUsed` memuat nama model yang benar-benar dipakai |
+| Satu tahap cron gagal | Tahap lain tetap dicoba. Response memuat status tiap tahap dan `fallbacksTriggered`. Kegagalan dicatat di log aplikasi dan diberitahukan ke tim. Tidak ada tabel log |
+| Cron perlu dijalankan ulang | Dipicu ulang dengan `forceRerun = true`. Hasil tanggal itu diganti dalam satu transaksi tanpa data ganda |
+| Data resep (BOM) belum tersedia | Antarmuka menampilkan keterangan bahwa resep belum dikonfigurasi |
+| Cron belum pernah berjalan | Halaman menampilkan "Data belum tersedia, menunggu proses harian", bukan angka 0 |
 
-## 12. Batasan Proyek
-
-Beberapa hal yang tidak termasuk dalam ruang lingkup pengembangan:
+## 11. Batasan Proyek
 
 1. Integrasi API langsung atau modifikasi sistem kasir APOS.
 2. Pembuatan aplikasi Point of Sale (POS) baru.
-3. Pembuatan sistem scan OCR nota manual.
+3. Sistem scan OCR nota manual.
 4. Manajemen stok gudang real-time untuk banyak outlet.
 5. Payment gateway.
 6. Pemesanan bahan baku otomatis kepada supplier.
+7. Halaman atau endpoint kelola data master (menu, bahan baku, resep) dan riwayat upload.
+8. Endpoint untuk mengubah profil dan mengatur jadwal.
+9. Informasi kanal penjualan dan metode pembayaran, karena tidak tersedia pada ERD.
+10. Penambahan tabel, kolom, atau endpoint di luar ERD dan API Contract yang dibekukan.
 
-## 13. Cara Menjalankan Proyek
+## 12. Cara Menjalankan Proyek
 
-### 13.1 Persyaratan
+### 12.1 Persyaratan
 
-Pastikan perangkat telah memiliki:
+Node.js, npm, Git, code editor (misalnya Visual Studio Code), dan akses ke proyek Supabase.
 
-- Node.js
-- npm
-- Git
-- Code editor, seperti Visual Studio Code
-- Akses ke Supabase dan konfigurasi environment yang diperlukan
-
-### 13.2 Instalasi Dependency
-
-Buka terminal pada folder proyek:
+### 12.2 Instalasi dan Konfigurasi
 
 ```bash
 npm install
 ```
 
-### 13.3 Konfigurasi Environment
-
-Buat file `.env.local` pada root proyek dan masukkan konfigurasi yang sesuai dengan kebutuhan aplikasi.
-
-Contoh nama variabel (sesuaikan dengan yang benar-benar digunakan kode):
+Salin `.env.example` menjadi `.env.local`, lalu isi nilainya (di PowerShell: `Copy-Item .env.example .env.local`):
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
+CRON_SECRET=
 GEMINI_API_KEY=
 ```
 
-Jangan mengisi variabel dengan kredensial asli di dokumentasi publik.
+Nilai dua variabel pertama diambil dari dashboard Supabase (Project Settings → API). Tiga variabel lainnya diisi saat tahap yang membutuhkannya. Jangan menaruh kredensial asli di dokumentasi atau repositori.
 
-### 13.4 Menjalankan Development Server
-
-```bash
-npm run dev
-```
-
-Buka browser dan akses:
-
-```text
-http://localhost:3000
-```
-
-### 13.5 Pemeriksaan Kode
-
-Menjalankan pemeriksaan TypeScript:
+### 12.3 Menjalankan dan Memeriksa
 
 ```bash
-npx tsc --noEmit
+npm run dev            # lalu buka http://localhost:3000
+npx tsc --noEmit       # pemeriksaan TypeScript
+npm run lint           # ESLint
+npm run build          # production build
+npm run start          # production server
 ```
 
-Menjalankan ESLint:
+Pastikan perintah sesuai dengan bagian `scripts` di `package.json`.
 
-```bash
-npm run lint
-```
+### 12.4 Masalah Umum
 
-Membuat production build:
+| Gejala | Penyebab | Perbaikan |
+|---|---|---|
+| `Konfigurasi Supabase belum lengkap` | `.env.local` kosong atau nama variabel tidak cocok | Isi dua variabel Supabase, lalu restart server |
+| `Cannot find module '@tailwindcss/postcss'` | Dependency belum terpasang, cache lama, atau versi Tailwind tidak seragam | `npm install`, hapus `.next`, jalankan ulang. Samakan versi `tailwindcss` dan `@tailwindcss/postcss` |
+| `ERR_CONNECTION_REFUSED` di localhost:3000 | Server dev tidak berjalan | Jalankan `npm run dev` dan biarkan terminal terbuka |
 
-```bash
-npm run build
-```
-
-Menjalankan production server:
-
-```bash
-npm run start
-```
-
-Pastikan perintah yang tersedia sesuai dengan bagian `scripts` di `package.json`.
-
-## 14. Deployment
-
-Aplikasi direncanakan untuk dideploy menggunakan layanan berikut:
+## 13. Deployment
 
 | Layanan | Kegunaan |
 |---|---|
-| Vercel | Hosting aplikasi Next.js dan serverless API. |
-| Supabase | Database PostgreSQL dan layanan backend terkait. |
-| GitHub | Penyimpanan repositori dan pengelolaan versi kode. |
+| Vercel | Hosting aplikasi Next.js dan serverless API |
+| Supabase | Database PostgreSQL dan autentikasi |
+| GitHub | Penyimpanan repositori dan pengelolaan versi |
 
-Sebelum deployment, pastikan environment variable telah dikonfigurasi pada Vercel, database Supabase siap digunakan, dan endpoint API dapat diakses dengan benar.
+Sebelum deployment, pastikan:
+- Lima environment variable sudah dikonfigurasi di Vercel.
+- Migrasi dan seed Supabase sudah dijalankan.
+- Pemicu cron dapat mengirim `POST` dengan header `Authorization: Bearer <CRON_SECRET>`. Endpoint cron hanya menerima `POST`, jadi cek dulu apakah pemicu yang dipilih (GitHub Actions, `pg_cron`, layanan cron eksternal, atau Vercel Cron) bisa memanggilnya dengan metode itu. Menambah handler `GET` berarti mengubah contract dan tidak dilakukan tanpa kesepakatan tim (B20 dan B21).
+- Batas durasi route cron disesuaikan dengan platform hosting.
+
+## 14. Dokumen Acuan dan Pengujian
+
+| Dokumen | Status | Fungsi |
+|---|---|---|
+| `dokumentasi-erd.md` dan gambar ERD | Beku | Struktur 13 tabel dan relasinya |
+| `api-contract.md` | Beku (v1.1.0) | Spesifikasi 12 endpoint |
+| `JSON-Contract.json` | Beku (v1.1.0) | Acuan bentuk data. Jika berbeda dengan API Contract markdown, JSON Contract yang dipakai |
+| `catatan-backend.md` | Berlaku | Keputusan implementasi Backend (B1–B28) |
+| `catatan-frontend.md` | Berlaku | Catatan implementasi Frontend (F1–F25) |
+| `rencana-pengujian.md` | Berlaku | Target dan kasus uji |
+| `struktur-file-folder.md` | Berlaku | Tujuan setiap file dan folder |
+
+Jika dokumen beku ambigu atau saling berbeda, putuskan lewat Catatan Implementasi, bukan dengan mengubah dokumen beku. Temuan uji yang gagal diperbaiki di implementasi, bukan di dokumen.
+
+Lapisan pengujian: database (D1–D8), kontrak API (E1–E25), hak akses (H1–H5), logika bisnis (L1–L7), fallback (F1–F6), cron dan integrasi hasil AI (C1–C16), integrasi FE–BE (I1–I8), dan penerimaan UAT (U1–U5).
 
 ## 15. Catatan Pengembangan
 
-1. Gunakan `lib/types.ts` sebagai acuan tipe data agar struktur data antarkomponen tetap konsisten.
-2. Pastikan nama field pada frontend, API, dan database mengikuti kontrak data yang disepakati tim.
-3. Gunakan validasi pada sisi server sebelum data disimpan ke database.
-4. Pastikan akses endpoint dilindungi sesuai role pengguna.
-5. Gunakan data mock hanya selama pengembangan atau pengujian.
-6. Lakukan pengujian sejak fitur mulai dikembangkan, bukan hanya pada akhir pengerjaan.
-7. Pastikan tampilan Tim Dapur nyaman digunakan melalui HP dan dashboard Owner nyaman digunakan melalui laptop atau tablet.
-8. Pastikan seluruh proses utama terintegrasi sebelum deployment.
+1. Gunakan `lib/types.ts` sebagai acuan tipe agar struktur data konsisten dengan JSON Contract.
+2. Nama field di frontend, API, dan database mengikuti kontrak data yang disepakati.
+3. Validasi request dilakukan di sisi server sebelum data disimpan.
+4. Setiap route memeriksa role pengguna. Jangan mengandalkan pengaturan tampilan saja.
+5. Perlakukan `meta.isFallback`, `meta.fallbackReason`, `isStockFallbackZero`, dan `payload.demandFactor` sebagai field opsional yang bisa tidak ada.
+6. Gunakan data mock hanya selama pengembangan. Halaman yang sudah terhubung ke API tidak lagi bergantung pada `mock-data.ts`.
+7. Jangan memanggil `/api/cron/daily-processing` dari Frontend.
+8. Lakukan pengujian sejak fitur mulai dikembangkan, bukan hanya di akhir.
+9. Tampilan Tim Dapur harus nyaman di HP, dan dashboard Owner nyaman di laptop atau tablet.
+10. Pastikan seluruh proses utama terintegrasi sebelum deployment.
 
 ---
 

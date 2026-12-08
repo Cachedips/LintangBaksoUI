@@ -1,94 +1,69 @@
-
-import type { DailyForecast } from '@/lib/types';
+﻿import type { DailyForecast } from '@/lib/types';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 
 interface ForecastTableProps {
   data: DailyForecast[];
 }
 
-export default function ForecastTable({
-  data,
-}: ForecastTableProps) {
+export default function ForecastTable({ data }: ForecastTableProps) {
   const rows = data.flatMap((day) =>
     day.items.map((item) => ({
       date: day.date,
       ...item,
-    }))
+    })),
   );
 
-  const formatForecastDate = (date: string) => {
-    return new Intl.DateTimeFormat('id-ID', {
+  const formatForecastDate = (date: string) =>
+    new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
     }).format(new Date(`${date.slice(0, 10)}T00:00:00`));
-  };
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="mb-5">
-        <h2 className="text-lg font-semibold text-gray-900">
-          Detail Prediksi Penjualan
-        </h2>
-
-        <p className="mt-1 text-sm text-gray-500">
-          Rincian proyeksi permintaan setiap menu berdasarkan tanggal.
-        </p>
+    <section className="forecast-panel">
+      <div className="forecast-panel-heading">
+        <div>
+          <h2 className="forecast-panel-title">Detail Prediksi Penjualan</h2>
+          <p className="forecast-panel-description">
+            Rincian proyeksi permintaan setiap menu berdasarkan tanggal.
+          </p>
+        </div>
       </div>
 
       {rows.length === 0 ? (
-        <p className="py-8 text-center text-sm text-gray-500">
+        <p className="forecast-table-empty">
           Belum ada data prediksi penjualan.
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[750px] text-left text-sm">
+        <div className="forecast-table-wrapper">
+          <table className="forecast-detail-table">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50 text-gray-600">
-                <th className="px-4 py-3 font-semibold">Tanggal</th>
-                <th className="px-4 py-3 font-semibold">Nama Menu</th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Prediksi
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Batas Bawah
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Batas Atas
-                </th>
-                <th className="px-4 py-3 text-right font-semibold">
-                  Estimasi Pendapatan
-                </th>
+              <tr>
+                <th>Tanggal</th>
+                <th>Nama Menu</th>
+                <th className="text-right">Prediksi</th>
+                <th className="text-right">Batas Bawah</th>
+                <th className="text-right">Batas Atas</th>
+                <th className="text-right">Estimasi Pendapatan</th>
               </tr>
             </thead>
 
             <tbody>
               {rows.map((item, index) => (
-                <tr
-                  key={`${item.menuId}-${item.date}-${index}`}
-                  className="border-b border-gray-100 last:border-0 hover:bg-gray-50"
-                >
-                  <td className="whitespace-nowrap px-4 py-3 text-gray-700">
-                    {formatForecastDate(item.date)}
-                  </td>
-
-                  <td className="px-4 py-3 font-medium text-gray-900">
-                    {item.menuName}
-                  </td>
-
-                  <td className="px-4 py-3 text-right font-semibold text-blue-700">
+                <tr key={`${item.menuId}-${item.date}-${index}`}>
+                  <td>{formatForecastDate(item.date)}</td>
+                  <td className="forecast-menu-name">{item.menuName}</td>
+                  <td className="text-right forecast-quantity">
                     {formatNumber(item.predictedQuantity)} porsi
                   </td>
-
-                  <td className="px-4 py-3 text-right text-gray-600">
+                  <td className="text-right">
                     {formatNumber(item.lowerBound)}
                   </td>
-
-                  <td className="px-4 py-3 text-right text-gray-600">
+                  <td className="text-right">
                     {formatNumber(item.upperBound)}
                   </td>
-
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-gray-900">
+                  <td className="text-right forecast-revenue">
                     {formatCurrency(item.estimatedRevenue)}
                   </td>
                 </tr>

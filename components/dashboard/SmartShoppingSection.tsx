@@ -1,4 +1,7 @@
 
+'use client';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -7,22 +10,102 @@ import {
   ClipboardList,
 } from 'lucide-react';
 
-const shoppingItems = [
-  {
-    name: 'Total bahan perlu dibeli',
-    value: 'Belum tersedia',
-  },
-  {
-    name: 'Estimasi biaya belanja',
-    value: 'Belum tersedia',
-  },
-  {
-    name: 'Status daftar belanja',
-    value: 'Menunggu forecasting',
-  },
-];
+import { getShoppingList } from '@/lib/services/shopping.service';
+import type { ShoppingListData } from '@/lib/types';
 
 export default function SmartShoppingSection() {
+  const [data, setData] = useState<ShoppingListData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadShoppingList() {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const result = await getShoppingList();
+
+        if (active) {
+          setData(result);
+        }
+      } catch (err) {
+        if (active) {
+          setData(null);
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Data daftar belanja belum dapat dimuat.',
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadShoppingList();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const itemsToBuy =
+    data?.items.filter((item) => item.purchaseQuantity > 0) ?? [];
+
+  const purchasedItems =
+    itemsToBuy.filter((item) => item.isPurchased).length;
+
+  const totalItems = itemsToBuy.length;
+
+  const formatCurrency = (value: number) =>
+    new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0,
+    }).format(value);
+
+  const shoppingStatus = data
+    ? data.isStockFallbackZero
+      ? 'Stok menggunakan fallback'
+      : totalItems === 0
+        ? 'Tidak ada kebutuhan belanja'
+        : purchasedItems === totalItems
+          ? 'Semua bahan sudah dibeli'
+          : `${purchasedItems} dari ${totalItems} bahan dibeli`
+    : 'Belum tersedia';
+
+  const shoppingItems = [
+    {
+      name: 'Total bahan perlu dibeli',
+      value: loading
+        ? 'Memuat...'
+        : data
+          ? `${totalItems} bahan`
+          : 'Belum tersedia',
+    },
+    {
+      name: 'Estimasi biaya belanja',
+      value: loading
+        ? 'Memuat...'
+        : data
+          ? formatCurrency(data.totalEstimatedCost)
+          : 'Belum tersedia',
+    },
+    {
+      name: 'Status daftar belanja',
+      value: loading
+        ? 'Memuat...'
+        : shoppingStatus,
+    },
+  ];
+
+  const icons = [Package, ShoppingCart, ClipboardList];
+
   return (
     <section className="smart-shopping-card">
       <div className="smart-shopping-header">
@@ -42,13 +125,19 @@ export default function SmartShoppingSection() {
         </div>
 
         <span className="smart-shopping-status">
-          Menunggu Data API
+          {loading
+            ? 'Memuat Data'
+            : error
+              ? 'Data Tidak Tersedia'
+              : data?.isStockFallbackZero
+                ? 'Fallback Stok'
+                : 'Data API'}
         </span>
       </div>
 
       <div className="smart-shopping-grid">
         {shoppingItems.map((item, index) => {
-          const Icon = [Package, ShoppingCart, ClipboardList][index];
+          const Icon = icons[index];
 
           return (
             <article
@@ -71,6 +160,12 @@ export default function SmartShoppingSection() {
           );
         })}
       </div>
+
+      {error && (
+        <p role="status" className="smart-shopping-description">
+          {error}
+        </p>
+      )}
 
       <div className="smart-shopping-link-section">
         <div>
